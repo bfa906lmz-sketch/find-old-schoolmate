@@ -1,0 +1,50 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">学校搜索结果</view>
+    <view class="page-desc">当前地域：{{regionLabel}}。平台不预置全国学校库，搜不到时可创建学校词条。</view>
+  </view>
+
+  <info-card title="搜索学校" subtitle="先按地域收敛，再做学校名模糊匹配。">
+    <view class="row gap-12">
+      <input class="input search-input" placeholder="输入学校名、简称或曾用名" value="{{keyword}}" bindinput="handleKeywordInput" />
+      <view class="button-secondary search-button" bindtap="handleSearch">搜索</view>
+    </view>
+    <view class="tiny search-tip">AI 联网校验与正式学校主页当前只做占位，不扩成学校社区。</view>
+  </info-card>
+
+  <view class="section">
+    <view class="section-title">结果列表</view>
+    <view wx:if="{{!results.length && !loading}}">
+      <empty-state title="未找到学校" description="可创建学校词条进入 AI 校验 / 官方复核流程。" />
+      <view class="button-primary button-block create-button" bindtap="handleCreateSchool">创建学校词条</view>
+    </view>
+
+    <view class="stack" wx:else>
+      <info-card wx:for="{{results}}" wx:key="id" title="{{item.school.schoolName}}" subtitle="{{item.schoolTypeLabel}} · {{item.verifyStatusLabel}}">
+        <view class="tiny">{{item.school.remark}}</view>
+        <view class="divider"></view>
+        <view class="tiny">班级索引</view>
+        <view wx:if="{{item.classes.length}}" class="stack">
+          <view wx:for="{{item.classes}}" wx:key="id" class="class-row">
+            <view>
+              <view class="class-name">{{item.displayName}}</view>
+              <view class="tiny">{{item.status === 'active' ? '已激活' : '待激活'}} · 已认证 {{item.verifiedMemberCount}} 人</view>
+            </view>
+            <view class="row gap-8">
+              <view
+                class="button-secondary mini-button"
+                data-school-id="{{item.schoolId}}"
+                data-class-id="{{item.id}}"
+                bindtap="handleSelectClass"
+              >
+                线索页
+              </view>
+            </view>
+          </view>
+        </view>
+        <empty-state wx:else title="该学校暂无班级" description="可先创建班级页进入冷启动。" />
+        <view class="button-primary button-block create-button" data-school-id="{{item.school.id}}" bindtap="handleCreateClass">创建班级</view>
+      </info-card>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,15 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">可联系旧识</view>
+    <view class="page-desc">只展示已开放接收范围的模糊线索卡片。</view>
+  </view>
+
+  <view class="stack">
+    <info-card wx:for="{{leads}}" wx:key="id" title="{{item.maskedName}}" subtitle="{{item.classHint}}">
+      <view class="row wrap gap-12">
+        <view wx:for="{{item.tags}}" wx:key="*this" class="pill">{{item}}</view>
+      </view>
+      <view class="button-secondary button-block result-action" data-user-id="{{item.targetUserId}}" bindtap="handleContact">联系此旧识</view>
+    </info-card>
+  </view>
+</view>

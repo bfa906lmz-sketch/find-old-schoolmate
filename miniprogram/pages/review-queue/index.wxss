@@ -1,0 +1,8 @@
+.action-row {
+  margin-top: 16rpx;
+}
+
+.mini-button {
+  min-height: 60rpx;
+  padding: 0 20rpx;
+}

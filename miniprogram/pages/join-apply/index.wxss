@@ -1,0 +1,8 @@
+.submitted-box {
+  margin-top: 16rpx;
+  padding: 18rpx;
+  border-radius: 18rpx;
+  background: #f7f4ee;
+  color: #6b5e51;
+  line-height: 1.6;
+}

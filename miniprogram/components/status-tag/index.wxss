@@ -1,0 +1,32 @@
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  font-size: 24rpx;
+}
+
+.tag-neutral {
+  background: #f1ede6;
+  color: #766e61;
+}
+
+.tag-brand {
+  background: #f5e3da;
+  color: #9e5b3f;
+}
+
+.tag-success {
+  background: #e3f2e6;
+  color: #2f7d4c;
+}
+
+.tag-warning {
+  background: #f7efd0;
+  color: #996f12;
+}
+
+.tag-danger {
+  background: #f4dfdb;
+  color: #8f3c32;
+}

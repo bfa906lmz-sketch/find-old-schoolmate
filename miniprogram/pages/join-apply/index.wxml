@@ -1,0 +1,30 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">入班申请</view>
+    <view class="page-desc">{{className}} 的申请需要两位有效审核人同意后才会通过。</view>
+  </view>
+
+  <info-card title="申请材料" subtitle="游客可发起申请，但不能直接进入班级内部页。">
+    <view class="form-item">
+      <text class="form-label">关系说明</text>
+      <textarea class="textarea" placeholder="例如：班主任姓黄，我坐靠窗第二排" value="{{relationDesc}}" bindinput="handleRelationInput"></textarea>
+    </view>
+    <view class="form-item">
+      <text class="form-label">补充材料</text>
+      <textarea class="textarea" placeholder="可补充毕业照片段、同学姓名线索、活动记忆等" value="{{materialsText}}" bindinput="handleMaterialsInput"></textarea>
+    </view>
+    <view class="button-primary button-block" bindtap="handleSubmit">提交申请</view>
+    <view wx:if="{{submitted}}" class="submitted-box">
+      已进入待审核队列。当前工程仅做文字材料和审核状态 mock，图片上传与实名校验待接云开发。
+    </view>
+  </info-card>
+
+  <info-card title="审核说明">
+    <view class="stack">
+      <view class="muted">• 需要两位有效审核人同意</view>
+      <view class="muted">• 审核记录会留痕</view>
+      <view class="muted">• 被拒绝后将进入冷却期（当前仅文档和接口预留）</view>
+      <view class="button-secondary button-block" bindtap="handleOpenQueue">查看审核队列</view>
+    </view>
+  </info-card>
+</view>

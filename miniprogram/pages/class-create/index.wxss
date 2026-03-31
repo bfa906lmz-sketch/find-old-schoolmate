@@ -1,0 +1,22 @@
+.duplicate-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 14rpx 0;
+  border-bottom: 1rpx solid #efe8dc;
+}
+
+.duplicate-row:last-child {
+  border-bottom: none;
+}
+
+.duplicate-title {
+  font-size: 28rpx;
+  font-weight: 600;
+}
+
+.mini-button {
+  min-height: 60rpx;
+  padding: 0 20rpx;
+}

@@ -1,0 +1,16 @@
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  padding: 10rpx 0;
+}
+
+.setting-title {
+  font-size: 28rpx;
+  font-weight: 600;
+}
+
+.permission-tip {
+  margin-top: 12rpx;
+}

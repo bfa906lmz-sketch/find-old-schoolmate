@@ -1,0 +1,58 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/region-picker/index",
+    "pages/school-search/index",
+    "pages/school-create/index",
+    "pages/class-clue/index",
+    "pages/class-create/index",
+    "pages/class-pending/index",
+    "pages/founder-invite/index",
+    "pages/join-apply/index",
+    "pages/review-queue/index",
+    "pages/class-home/index",
+    "pages/member-list/index",
+    "pages/contact-apply/index",
+    "pages/message-board/index",
+    "pages/cross-class-search/index",
+    "pages/reachable-alumni/index",
+    "pages/notifications/index",
+    "pages/profile/index",
+    "pages/permission-settings/index",
+    "pages/feedback/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "找找老同学",
+    "navigationBarBackgroundColor": "#F7F4EE",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F2EFE8",
+    "backgroundTextStyle": "light"
+  },
+  "tabBar": {
+    "color": "#8C8475",
+    "selectedColor": "#9E5B3F",
+    "backgroundColor": "#FFFDF8",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "text": "首页"
+      },
+      {
+        "pagePath": "pages/notifications/index",
+        "text": "通知"
+      },
+      {
+        "pagePath": "pages/profile/index",
+        "text": "我的"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "usingComponents": {
+    "info-card": "/components/info-card/index",
+    "status-tag": "/components/status-tag/index",
+    "empty-state": "/components/empty-state/index"
+  }
+}

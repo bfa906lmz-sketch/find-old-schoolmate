@@ -1,0 +1,10 @@
+<view class="card">
+  <view wx:if="{{title || subtitle || extra}}" class="card-head">
+    <view>
+      <view wx:if="{{title}}" class="card-title">{{title}}</view>
+      <view wx:if="{{subtitle}}" class="card-subtitle">{{subtitle}}</view>
+    </view>
+    <view wx:if="{{extra}}" class="card-extra">{{extra}}</view>
+  </view>
+  <slot />
+</view>

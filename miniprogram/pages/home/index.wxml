@@ -1,0 +1,64 @@
+<view class="page">
+  <view class="hero section">
+    <view class="hero-title">找找老同学</view>
+    <view class="hero-desc">
+      围绕“找回人”做最小闭环。先找到学校和班级，再完成激活、审核、联系与跨班找人。
+    </view>
+    <view class="row wrap gap-12 hero-meta">
+      <view class="pill">当前用户：{{userName}}</view>
+      <view class="pill">未读通知 {{unreadCount}}</view>
+    </view>
+  </view>
+
+  <info-card title="当前工作上下文" subtitle="所有页面都读取同一份 mock store，便于继续迭代接云开发。">
+    <view class="stack">
+      <view class="row-between">
+        <text class="muted">地域</text>
+        <text>{{regionLabel}}</text>
+      </view>
+      <view class="row-between">
+        <text class="muted">学校</text>
+        <text>{{schoolName}}</text>
+      </view>
+      <view class="row-between">
+        <text class="muted">班级</text>
+        <text>{{className}}</text>
+      </view>
+      <view class="divider"></view>
+      <view class="form-item">
+        <text class="form-label">模拟身份</text>
+        <picker class="picker" mode="selector" range="{{roleOptions}}" value="{{roleIndex}}" bindchange="handleRoleChange">
+          <view class="picker-value">{{roleOptions[roleIndex]}}</view>
+        </picker>
+      </view>
+      <view class="tiny">{{roleDesc}}</view>
+      <view class="tiny">{{privacyText}}</view>
+    </view>
+  </info-card>
+
+  <view class="section">
+    <view class="section-title">MVP 约束</view>
+    <info-card>
+      <view class="stack">
+        <view wx:for="{{constraints}}" wx:key="*this" class="muted">• {{item}}</view>
+      </view>
+    </info-card>
+  </view>
+
+  <view class="section">
+    <view class="section-title">页面入口</view>
+    <view class="entry-list">
+      <view
+        wx:for="{{quickEntries}}"
+        wx:key="route"
+        class="entry-item"
+        data-route="{{item.route}}"
+        data-tab="{{item.tab}}"
+        bindtap="handleNavigate"
+      >
+        <view class="entry-title">{{item.title}}</view>
+        <view class="entry-desc">{{item.desc}}</view>
+      </view>
+    </view>
+  </view>
+</view>

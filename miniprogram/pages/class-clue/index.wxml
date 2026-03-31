@@ -1,0 +1,34 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">{{className}}</view>
+    <view class="page-desc">{{schoolName}} · {{regionLabel}}</view>
+  </view>
+
+  <info-card title="公开线索" subtitle="游客只看判断线索，不看完整花名册、真人图和联系方式。">
+    <view class="row wrap gap-12">
+      <status-tag text="{{statusText}}" tone="{{isPending ? 'warning' : 'success'}}" />
+      <view class="pill">当前身份：{{roleText}}</view>
+      <view class="pill">已认证 {{verifiedMemberCount}} 人</view>
+    </view>
+    <view class="divider"></view>
+    <view class="tiny">记忆描述</view>
+    <view class="stack clue-list">
+      <view wx:for="{{memoryHints}}" wx:key="*this" class="muted">• {{item}}</view>
+    </view>
+    <view class="divider"></view>
+    <view class="tiny">模糊姓名线索</view>
+    <view class="row wrap gap-12 clue-members">
+      <view wx:for="{{maskedMembers}}" wx:key="*this" class="pill">{{item}}</view>
+    </view>
+  </info-card>
+
+  <info-card title="后续动作" subtitle="围绕找回人，不扩成社交平台。">
+    <view class="stack">
+      <view class="button-primary button-block" bindtap="handleJoinApply">申请加入班级</view>
+      <view wx:if="{{canEnterInner}}" class="button-secondary button-block" bindtap="handleEnterInner">进入班级内部页</view>
+      <view wx:if="{{isPending}}" class="button-secondary button-block" bindtap="handleOpenPending">查看待激活进度</view>
+      <view class="button-secondary button-block" bindtap="handleCreateClass">创建其他班级</view>
+      <view class="button-danger button-block" bindtap="handleFeedback">反馈误建 / 重复</view>
+    </view>
+  </info-card>
+</view>

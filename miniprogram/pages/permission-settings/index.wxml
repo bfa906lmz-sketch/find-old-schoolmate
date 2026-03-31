@@ -1,0 +1,40 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">权限设置</view>
+    <view class="page-desc">明确隐私边界、接收范围和审核职责状态。</view>
+  </view>
+
+  <info-card title="展示控制">
+    <view class="setting-row">
+      <view>
+        <view class="setting-title">展示头像</view>
+        <view class="tiny">班内成员页是否显示头像占位</view>
+      </view>
+      <switch checked="{{showAvatar}}" bindchange="handleAvatarChange" color="#9e5b3f" />
+    </view>
+    <view class="setting-row">
+      <view>
+        <view class="setting-title">允许联系方式申请</view>
+        <view class="tiny">关闭后将不展示为可联系旧识</view>
+      </view>
+      <switch checked="{{showContact}}" bindchange="handleContactChange" color="#9e5b3f" />
+    </view>
+  </info-card>
+
+  <info-card title="跨班接收范围">
+    <picker class="picker" mode="selector" range="{{crossClassScopes}}" value="{{crossClassIndex}}" bindchange="handleScopeChange">
+      <view class="picker-value">{{crossClassScopes[crossClassIndex]}}</view>
+    </picker>
+  </info-card>
+
+  <info-card title="审核职责">
+    <picker class="picker" mode="selector" range="{{reviewAvailabilityOptions}}" value="{{reviewAvailabilityIndex}}" bindchange="handleReviewChange">
+      <view class="picker-value">{{reviewAvailabilityOptions[reviewAvailabilityIndex]}}</view>
+    </picker>
+    <view class="tiny permission-tip">关闭后 14 天内不计入有效审核人。</view>
+  </info-card>
+
+  <info-card title="当前摘要">
+    <view class="muted">{{summary}}</view>
+  </info-card>
+</view>

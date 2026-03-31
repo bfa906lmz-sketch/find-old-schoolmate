@@ -1,0 +1,31 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">选择地域</view>
+    <view class="page-desc">先定地域，再在该范围内搜索学校与班级。</view>
+  </view>
+
+  <info-card title="地域筛选" subtitle="MVP 先做省 / 市 / 区县三级选择，后续可接行政区划接口。">
+    <view class="form-item">
+      <text class="form-label">省</text>
+      <picker class="picker" mode="selector" range="{{provinces}}" range-key="name" value="{{provinceIndex}}" bindchange="handleProvinceChange">
+        <view class="picker-value">{{provinces[provinceIndex].name || '请选择省份'}}</view>
+      </picker>
+    </view>
+    <view class="form-item">
+      <text class="form-label">市</text>
+      <picker class="picker" mode="selector" range="{{cities}}" range-key="name" value="{{cityIndex}}" bindchange="handleCityChange">
+        <view class="picker-value">{{cities[cityIndex].name || '请选择城市'}}</view>
+      </picker>
+    </view>
+    <view class="form-item">
+      <text class="form-label">区县</text>
+      <picker class="picker" mode="selector" range="{{districts}}" range-key="name" value="{{districtIndex}}" bindchange="handleDistrictChange">
+        <view class="picker-value">{{districts[districtIndex].name || '请选择区县'}}</view>
+      </picker>
+    </view>
+    <view class="tiny">当前预览：{{preview}}</view>
+    <view class="actions">
+      <view class="button-primary button-block" bindtap="handleSave">保存当前地域</view>
+    </view>
+  </info-card>
+</view>

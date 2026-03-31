@@ -1,0 +1,12 @@
+.search-input {
+  flex: 1;
+}
+
+.search-button {
+  min-width: 132rpx;
+}
+
+.search-tip,
+.result-action {
+  margin-top: 16rpx;
+}

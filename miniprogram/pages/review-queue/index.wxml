@@ -1,0 +1,39 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">审核队列</view>
+    <view class="page-desc">{{className}} · 当前身份 {{actingRole}}</view>
+  </view>
+
+  <info-card title="审核权限" subtitle="创始人 / 审核人且最近 14 天未关闭审核权限，才算有效审核人。">
+    <view class="row wrap gap-12">
+      <status-tag text="{{canReview ? '可审核' : '不可审核'}}" tone="{{canReview ? 'success' : 'danger'}}" />
+      <view class="pill">双审核通过</view>
+      <view class="pill">审核记录留痕</view>
+    </view>
+  </info-card>
+
+  <view class="section">
+    <view class="section-title">待审核申请</view>
+    <view wx:if="{{requests.length}}" class="stack">
+      <info-card wx:for="{{requests}}" wx:key="id" title="{{item.relationDesc}}" subtitle="{{item.materialsText}}" extra="{{item.status}}">
+        <view class="tiny">申请时间：{{item.createdAt}}</view>
+        <view class="tiny">轨迹：{{item.auditTrail.join('；')}}</view>
+        <view wx:if="{{canReview && item.status === 'pending'}}" class="row gap-12 action-row">
+          <view class="button-primary mini-button" data-request-id="{{item.id}}" data-decision="approve" bindtap="handleDecision">通过</view>
+          <view class="button-danger mini-button" data-request-id="{{item.id}}" data-decision="reject" bindtap="handleDecision">驳回</view>
+        </view>
+      </info-card>
+    </view>
+    <empty-state wx:else title="暂无待审核申请" description="审核队列为空时，仍需维持至少两位有效审核人。" />
+  </view>
+
+  <view class="section">
+    <view class="section-title">审核记录</view>
+    <info-card wx:if="{{auditLogs.length}}">
+      <view class="stack">
+        <view wx:for="{{auditLogs}}" wx:key="id" class="muted">• {{item.createdAt}} {{item.detail}}</view>
+      </view>
+    </info-card>
+    <empty-state wx:else title="暂无审核记录" />
+  </view>
+</view>

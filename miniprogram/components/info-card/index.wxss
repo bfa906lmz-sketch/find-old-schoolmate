@@ -1,0 +1,32 @@
+.card {
+  padding: 26rpx;
+  border-radius: 28rpx;
+  background: #fffdf8;
+  box-shadow: 0 8rpx 24rpx rgba(75, 55, 26, 0.08);
+}
+
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 16rpx;
+}
+
+.card-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #2e2a25;
+}
+
+.card-subtitle {
+  margin-top: 8rpx;
+  color: #766e61;
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+
+.card-extra {
+  font-size: 24rpx;
+  color: #9e5b3f;
+}

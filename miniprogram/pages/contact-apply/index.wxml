@@ -1,0 +1,16 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">联系申请</view>
+    <view class="page-desc">面向 {{targetName}} · 来源班级 {{className}}</view>
+  </view>
+
+  <info-card title="联系说明" subtitle="优先走申请，不默认摊开联系方式。">
+    <view class="tiny">申请类型：{{requestType === 'cross_class' ? '跨班申请' : '本班联系'}}</view>
+    <view class="form-item contact-form">
+      <text class="form-label">关系说明 / 记忆线索</text>
+      <textarea class="textarea" placeholder="例如：合唱队同学，想核对 2001 年活动照片" value="{{relationDesc}}" bindinput="handleInput"></textarea>
+    </view>
+    <view class="button-primary button-block" bindtap="handleSubmit">提交联系申请</view>
+    <view wx:if="{{submitted}}" class="submitted-box">申请已进入消息队列。频控、防骚扰和冷却规则已在接口与文档中预留。</view>
+  </info-card>
+</view>

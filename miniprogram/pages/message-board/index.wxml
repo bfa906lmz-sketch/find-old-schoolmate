@@ -1,0 +1,30 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">留言板</view>
+    <view class="page-desc">协作工具，不做点赞、热门排序、楼中楼。</view>
+  </view>
+
+  <info-card title="发布留言">
+    <view class="form-item">
+      <text class="form-label">类型</text>
+      <picker class="picker" mode="selector" range="{{typeOptions}}" value="{{typeIndex}}" bindchange="handleTypeChange">
+        <view class="picker-value">{{typeOptions[typeIndex]}}</view>
+      </picker>
+      <view class="tiny">仅创始人 / 审核人可发布公告。</view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">内容</text>
+      <textarea class="textarea" placeholder="只保留与找人、审核、治理相关的信息" value="{{content}}" bindinput="handleInput"></textarea>
+    </view>
+    <view class="button-primary button-block" bindtap="handleSubmit">发布</view>
+  </info-card>
+
+  <view class="section">
+    <view class="section-title">留言列表</view>
+    <view class="stack">
+      <info-card wx:for="{{posts}}" wx:key="id" title="{{item.type === 'announcement' ? '公告' : '留言'}}" subtitle="{{item.content}}" extra="{{item.replyCount}} 回复">
+        <view class="tiny">{{item.createdAt}}</view>
+      </info-card>
+    </view>
+  </view>
+</view>

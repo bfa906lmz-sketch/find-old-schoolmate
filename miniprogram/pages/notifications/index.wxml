@@ -1,0 +1,12 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">通知</view>
+    <view class="page-desc">聚合激活、审核、联系三类核心消息。</view>
+  </view>
+
+  <view class="stack">
+    <info-card wx:for="{{items}}" wx:key="id" title="{{item.title}}" subtitle="{{item.content}}" extra="{{item.read ? '已读' : '未读'}}">
+      <view class="tiny">{{item.createdAt}} · {{item.category}}</view>
+    </info-card>
+  </view>
+</view>

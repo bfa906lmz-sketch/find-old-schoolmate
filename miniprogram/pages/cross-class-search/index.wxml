@@ -1,0 +1,33 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">跨班找人</view>
+    <view class="page-desc">仅已认证成员可用，结果不会展示陌生班级完整花名册。</view>
+  </view>
+
+  <view wx:if="{{!canUse}}">
+    <empty-state title="当前身份不可用" description="请先拥有一个明确班级身份，再发起跨班查找。" />
+  </view>
+
+  <view wx:else>
+    <info-card title="搜索条件" subtitle="当前学校：{{schoolName}}">
+      <view class="row gap-12">
+        <input class="input search-input" placeholder="可输班级、年份或姓名片段" value="{{keyword}}" bindinput="handleInput" />
+        <view class="button-secondary search-button" bindtap="handleSearch">搜索</view>
+      </view>
+      <view class="tiny search-tip">系统会附带你的认证身份，并标记“非本班级成员”。</view>
+    </info-card>
+
+    <view class="section">
+      <view class="section-title">结果</view>
+      <view wx:if="{{results.length}}" class="stack">
+        <info-card wx:for="{{results}}" wx:key="id" title="{{item.maskedName}}" subtitle="{{item.classHint}}">
+          <view class="row wrap gap-12">
+            <view wx:for="{{item.tags}}" wx:key="*this" class="pill">{{item}}</view>
+          </view>
+          <view class="button-primary button-block result-action" data-user-id="{{item.targetUserId}}" bindtap="handleContact">发起跨班申请</view>
+        </info-card>
+      </view>
+      <empty-state wx:else title="暂无可联系线索" description="只返回开放接收跨班申请的模糊线索卡片。" />
+    </view>
+  </view>
+</view>

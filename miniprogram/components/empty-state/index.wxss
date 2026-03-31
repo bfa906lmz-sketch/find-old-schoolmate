@@ -1,0 +1,19 @@
+.empty {
+  padding: 48rpx 24rpx;
+  text-align: center;
+  border-radius: 24rpx;
+  background: #fbf8f1;
+  border: 1rpx dashed #e5d9c8;
+}
+
+.empty-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #5c5145;
+}
+
+.empty-desc {
+  margin-top: 12rpx;
+  color: #8d8377;
+  line-height: 1.6;
+}

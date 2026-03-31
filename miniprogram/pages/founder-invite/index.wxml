@@ -1,0 +1,31 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">创始人邀请</view>
+    <view class="page-desc">{{className}} 需要第二位创始人确认后才能激活。</view>
+  </view>
+
+  <info-card title="发起邀请" subtitle="只邀请可信的同班成员，避免误激活。">
+    <view class="form-item">
+      <text class="form-label">被邀请人</text>
+      <input class="input" placeholder="例如：王琳" value="{{inviteeName}}" bindinput="handleNameInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">说明</text>
+      <textarea class="textarea" placeholder="说明为何适合作为共同创始人" value="{{inviteeNote}}" bindinput="handleNoteInput"></textarea>
+    </view>
+    <view class="button-primary button-block" bindtap="handleSubmit">发送邀请</view>
+  </info-card>
+
+  <view class="section">
+    <view class="section-title">邀请记录</view>
+    <view wx:if="{{invites.length}}" class="stack">
+      <info-card wx:for="{{invites}}" wx:key="id" title="{{item.inviteeName}}" subtitle="{{item.inviteeNote}}" extra="{{item.status === 'accepted' ? '已确认' : '待确认'}}">
+        <view class="row gap-12">
+          <view wx:if="{{item.status === 'pending'}}" class="button-secondary mini-button" data-invite-id="{{item.id}}" bindtap="handleAccept">模拟确认</view>
+          <view class="button-secondary mini-button" bindtap="handleOpenPending">返回待激活页</view>
+        </view>
+      </info-card>
+    </view>
+    <empty-state wx:else title="暂无邀请记录" description="邀请至少 1 位共同创始人确认。" />
+  </view>
+</view>

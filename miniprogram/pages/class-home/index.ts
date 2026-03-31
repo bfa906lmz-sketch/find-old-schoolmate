@@ -1,0 +1,42 @@
+import { ROUTES } from '../../constants/routes';
+import { appStore } from '../../stores/app-store';
+import { classService, governanceService, schoolService, userService } from '../../services/index';
+
+Page({
+  data: {
+    className: '',
+    schoolName: '',
+    stats: [] as Array<{ label: string; value: string | number }>,
+    governanceTips: [
+      '成员实名可见，但头像 / 联系方式是否展示由本人控制',
+      '留言板仅做协作，不做点赞和热门排序',
+      '班级需长期维持至少两位有效审核人',
+    ],
+    auditLogs: [] as any[],
+  },
+
+  async onShow() {
+    const state = appStore.getState();
+    const [classGroup, school, members, audits] = await Promise.all([
+      classService.getById(state.selectedClassId),
+      schoolService.getById(state.selectedSchoolId),
+      userService.listClassMembers(state.selectedClassId),
+      governanceService.listAuditLogs(state.selectedClassId),
+    ]);
+    this.setData({
+      className: classGroup.displayName,
+      schoolName: school.schoolName,
+      stats: [
+        { label: '已认证成员', value: members.length },
+        { label: '创始人', value: classGroup.founderIds.length },
+        { label: '审核 SLA', value: `${classGroup.reviewSlaDays} 天` },
+      ],
+      auditLogs: audits.slice(0, 3),
+    });
+  },
+
+  handleNavigate(event: any) {
+    const route = event.currentTarget.dataset.route;
+    wx.navigateTo({ url: route });
+  },
+});

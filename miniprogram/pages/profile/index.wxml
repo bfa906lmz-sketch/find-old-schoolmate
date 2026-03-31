@@ -1,0 +1,34 @@
+<view class="page">
+  <view class="hero section">
+    <view class="hero-title">{{userName}}</view>
+    <view class="hero-desc">{{intro}}</view>
+    <view class="row wrap gap-12 hero-meta">
+      <view class="pill">当前身份：{{actingRole}}</view>
+      <view class="pill">{{className}}</view>
+    </view>
+  </view>
+
+  <info-card title="当前归属">
+    <view class="row-between">
+      <text class="muted">学校</text>
+      <text>{{schoolName}}</text>
+    </view>
+    <view class="row-between profile-line">
+      <text class="muted">班级</text>
+      <text>{{className}}</text>
+    </view>
+    <view class="row-between profile-line">
+      <text class="muted">隐私 / 权限</text>
+      <text class="tiny summary">{{privacyText}}</text>
+    </view>
+  </info-card>
+
+  <view class="section">
+    <view class="section-title">我的入口</view>
+    <view class="stack">
+      <info-card wx:for="{{links}}" wx:key="route" title="{{item.title}}">
+        <view class="button-secondary button-block" data-route="{{item.route}}" bindtap="handleNavigate">进入</view>
+      </info-card>
+    </view>
+  </view>
+</view>

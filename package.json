@@ -1,0 +1,10 @@
+{
+  "name": "zhaozhao-laotongxue-miniapp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "找找老同学微信小程序 MVP 工程",
+  "scripts": {
+    "lint": "echo \"Use WeChat DevTools or your team lint config\"",
+    "typecheck": "echo \"Use WeChat DevTools TypeScript compile\""
+  }
+}

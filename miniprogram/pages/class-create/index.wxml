@@ -1,0 +1,43 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">创建班级</view>
+    <view class="page-desc">班级标题由系统生成，不允许年份范围写法。</view>
+  </view>
+
+  <info-card title="创建信息" subtitle="{{schoolName}} · {{regionLabel}}">
+    <view class="form-item">
+      <text class="form-label">锚点类型</text>
+      <picker class="picker" mode="selector" range="{{anchorTypeOptions}}" value="{{anchorTypeIndex}}" bindchange="handleAnchorTypeChange">
+        <view class="picker-value">{{anchorTypeOptions[anchorTypeIndex]}}</view>
+      </picker>
+    </view>
+    <view class="form-item">
+      <text class="form-label">年份</text>
+      <input class="input" type="number" value="{{anchorYear}}" bindinput="handleYearInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">班级号</text>
+      <input class="input" type="number" value="{{classNumber}}" bindinput="handleClassNumberInput" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">公开记忆线索</text>
+      <textarea class="textarea" value="{{memoryHintsText}}" bindinput="handleHintsInput"></textarea>
+    </view>
+    <view class="button-primary button-block" bindtap="handleSubmit">创建班级</view>
+  </info-card>
+
+  <view wx:if="{{duplicates.length}}" class="section">
+    <view class="section-title">相似班级提示</view>
+    <info-card subtitle="当前先做拦截提示，建议优先申请加入或申请共同创始人。">
+      <view class="stack">
+        <view wx:for="{{duplicates}}" wx:key="id" class="duplicate-row">
+          <view>
+            <view class="duplicate-title">{{item.displayName}}</view>
+            <view class="tiny">{{item.status === 'active' ? '已激活' : '待激活'}} · 已认证 {{item.verifiedMemberCount}} 人</view>
+          </view>
+          <view class="button-secondary mini-button" data-class-id="{{item.id}}" bindtap="handleUseDuplicate">查看</view>
+        </view>
+      </view>
+    </info-card>
+  </view>
+</view>

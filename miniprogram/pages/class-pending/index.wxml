@@ -1,0 +1,25 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">班级待激活</view>
+    <view class="page-desc">{{className}}</view>
+  </view>
+
+  <info-card title="激活进度" subtitle="双创始人机制用于冷启动期降低误建。">
+    <view class="row wrap gap-12">
+      <status-tag text="{{status === 'active' ? '已激活' : '待激活'}}" tone="{{status === 'active' ? 'success' : 'warning'}}" />
+      <view class="pill">创始人 {{founderCount}} / 2</view>
+      <view class="pill">邀请记录 {{inviteCount}}</view>
+    </view>
+    <view class="divider"></view>
+    <view class="stack">
+      <view wx:for="{{rules}}" wx:key="*this" class="muted">• {{item}}</view>
+    </view>
+  </info-card>
+
+  <info-card title="下一步">
+    <view class="stack">
+      <view wx:if="{{status !== 'active'}}" class="button-primary button-block" bindtap="handleInviteFounder">继续邀请创始人</view>
+      <view wx:if="{{status === 'active'}}" class="button-secondary button-block" bindtap="handleViewInner">进入班级内部页</view>
+    </view>
+  </info-card>
+</view>

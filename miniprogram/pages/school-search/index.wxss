@@ -1,0 +1,35 @@
+.search-input {
+  flex: 1;
+}
+
+.search-button {
+  min-width: 132rpx;
+}
+
+.search-tip,
+.create-button {
+  margin-top: 16rpx;
+}
+
+.class-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #efe8dc;
+}
+
+.class-row:last-child {
+  border-bottom: none;
+}
+
+.class-name {
+  font-size: 28rpx;
+  font-weight: 600;
+}
+
+.mini-button {
+  min-height: 60rpx;
+  padding: 0 20rpx;
+}
