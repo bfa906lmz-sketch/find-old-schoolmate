@@ -1,0 +1,18 @@
+import { DataSourceMode } from '../types/domain';
+
+export const DEFAULT_DATA_SOURCE: DataSourceMode = 'mock';
+
+export const DATA_SOURCE_OPTIONS: Array<{ label: string; value: DataSourceMode; desc: string }> = [
+  { label: 'Mock', value: 'mock', desc: '读取本地内存数据，适合页面联调与规则演练。' },
+  { label: 'Cloud', value: 'cloud', desc: '优先走云函数占位，未接通的读取能力回退到 mock。' },
+];
+
+export const CLOUD_FUNCTIONS = {
+  schoolVerify: 'schoolVerify',
+  classGroup: 'classGroup',
+  joinRequest: 'joinRequest',
+  crossClassSearch: 'crossClassSearch',
+} as const;
+
+export const CLOUD_ENV_ID = '';
+export const ENABLE_CLOUD_TRACE_USER = true;

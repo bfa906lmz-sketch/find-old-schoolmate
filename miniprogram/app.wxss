@@ -214,3 +214,15 @@ page {
   background: #e8dfd3;
   margin: 20rpx 0;
 }
+
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16rpx;
+}
+
+.status-item {
+  padding: 18rpx;
+  border-radius: var(--radius-md);
+  background: var(--bg-soft);
+}

@@ -2,8 +2,8 @@ import { roleOptions } from '../../constants/options';
 import { ROUTES } from '../../constants/routes';
 import { appStore } from '../../stores/app-store';
 import { classService, notificationService, regionService, schoolService, userService } from '../../services/index';
-import { privacySummary } from '../../utils/privacy';
 import { roleLabel } from '../../utils/format';
+import { privacySummary } from '../../utils/privacy';
 
 const quickEntries = [
   { title: '地域选择', desc: '省 / 市 / 区县三级选择', route: ROUTES.regionPicker },
@@ -57,10 +57,12 @@ Page({
       notificationService.list(),
     ]);
     const roleIndex = roleOptions.findIndex((item) => item.value === state.actingRole);
+    const safeRoleIndex = roleIndex < 0 ? 0 : roleIndex;
+
     this.setData({
-      roleIndex: roleIndex < 0 ? 0 : roleIndex,
-      roleDesc: `${roleLabel(state.actingRole)} · ${roleOptions[roleIndex < 0 ? 0 : roleIndex].desc}`,
-      regionLabel: trail.map((item) => item.name).join(' / '),
+      roleIndex: safeRoleIndex,
+      roleDesc: `${roleLabel(state.actingRole)} · ${roleOptions[safeRoleIndex].desc}`,
+      regionLabel: trail.length ? trail.map((item) => item.name).join(' / ') : '未选择地域',
       schoolName: school?.schoolName || '未选择学校',
       className: classGroup?.displayName || '未选择班级',
       privacyText: privacySummary(user.privacy),

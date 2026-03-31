@@ -1,0 +1,15 @@
+export const COLLECTIONS = {
+  users: 'users',
+  regions: 'regions',
+  schools: 'schools',
+  classGroups: 'classGroups',
+  memberships: 'memberships',
+  joinRequests: 'joinRequests',
+  founderInvites: 'founderInvites',
+  messageBoardPosts: 'messageBoardPosts',
+  contactRequests: 'contactRequests',
+  crossClassLeads: 'crossClassLeads',
+  notifications: 'notifications',
+  auditLogs: 'auditLogs',
+  officialFeedbacks: 'officialFeedbacks',
+} as const;

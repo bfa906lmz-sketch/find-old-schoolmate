@@ -17,6 +17,9 @@ export type FeedbackType =
 export type MessageType = 'post' | 'announcement';
 export type MessageStatus = 'visible' | 'hidden';
 export type CrossClassScope = 'closed' | 'same_school' | 'same_region' | 'nearby_years' | 'all_verified';
+export type DataSourceMode = 'mock' | 'cloud';
+export type LoginStatus = 'anonymous' | 'wechat_logged_in' | 'phone_bound' | 'profile_ready';
+export type ProfileStatus = 'missing' | 'initializing' | 'ready';
 
 export interface RegionNode {
   id: string;
@@ -37,7 +40,9 @@ export interface User {
   realName: string;
   nickname: string;
   avatar: string;
+  wechatBound: boolean;
   phoneBound: boolean;
+  profileInitialized: boolean;
   intro: string;
   lastActiveAt: string;
   classIds: string[];
@@ -92,6 +97,8 @@ export interface JoinRequest {
   materialsText: string;
   materialsImages: string[];
   status: JoinRequestStatus;
+  approvalCount: number;
+  reviewerIds: string[];
   createdAt: string;
   auditTrail: string[];
 }
@@ -168,10 +175,36 @@ export interface OfficialFeedback {
   createdAt: string;
 }
 
+export interface AuthSession {
+  loginStatus: LoginStatus;
+  profileStatus: ProfileStatus;
+  wechatBound: boolean;
+  phoneBound: boolean;
+  initialized: boolean;
+  lastLoginAt: string;
+}
+
+export interface UserIdentity {
+  userId: string;
+  classId: string;
+  actingRole: UserRole;
+  actualRoles: UserRole[];
+  isClassMember: boolean;
+  isFounder: boolean;
+  isReviewer: boolean;
+  canUseCrossClass: boolean;
+  canReview: boolean;
+  canManageGovernance: boolean;
+  phoneBound: boolean;
+  profileReady: boolean;
+}
+
 export interface AppState {
   currentUserId: string;
   actingRole: UserRole;
   selectedRegionId: string;
   selectedSchoolId: string;
   selectedClassId: string;
+  dataSource: DataSourceMode;
+  authSession: AuthSession;
 }

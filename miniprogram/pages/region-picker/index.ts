@@ -1,11 +1,12 @@
 import { appStore } from '../../stores/app-store';
 import { regionService } from '../../services/index';
+import { RegionNode } from '../../types/domain';
 
 Page({
   data: {
-    provinces: [] as any[],
-    cities: [] as any[],
-    districts: [] as any[],
+    provinces: [] as RegionNode[],
+    cities: [] as RegionNode[],
+    districts: [] as RegionNode[],
     provinceIndex: 0,
     cityIndex: 0,
     districtIndex: 0,
@@ -13,31 +14,75 @@ Page({
   },
 
   async onLoad() {
-    const provinces = await regionService.listByLevel('province');
-    this.setData({ provinces });
-    if (provinces.length) {
-      await this.loadCities(provinces[0].id);
-    }
+    await this.initializeSelection();
   },
 
-  async loadCities(provinceId: string) {
+  buildPreview(
+    provinceName = this.data.provinces[this.data.provinceIndex]?.name,
+    cityName = this.data.cities[this.data.cityIndex]?.name,
+    districtName = this.data.districts[this.data.districtIndex]?.name,
+  ) {
+    return [provinceName, cityName, districtName].filter(Boolean).join(' / ');
+  },
+
+  findIndex(list: RegionNode[], targetId?: string) {
+    if (!targetId) {
+      return 0;
+    }
+    const index = list.findIndex((item) => item.id === targetId);
+    return index >= 0 ? index : 0;
+  },
+
+  async initializeSelection() {
+    const [provinces, trail] = await Promise.all([
+      regionService.listByLevel('province'),
+      regionService.getRegionTrail(appStore.getState().selectedRegionId),
+    ]);
+
+    if (!provinces.length) {
+      this.setData({
+        provinces: [],
+        cities: [],
+        districts: [],
+        preview: '',
+      });
+      return;
+    }
+
+    const provinceIndex = this.findIndex(provinces, trail[0]?.id);
+    const province = provinces[provinceIndex];
+    this.setData({ provinces, provinceIndex, cityIndex: 0, districtIndex: 0 });
+    await this.loadCities(province.id, trail[1]?.id, trail[2]?.id);
+  },
+
+  async loadCities(provinceId: string, selectedCityId?: string, selectedDistrictId?: string) {
     const cities = await regionService.listByLevel('city', provinceId);
-    this.setData({ cities, cityIndex: 0 });
-    if (cities.length) {
-      await this.loadDistricts(cities[0].id, cities[0].name);
+    if (!cities.length) {
+      this.setData({
+        cities: [],
+        districts: [],
+        cityIndex: 0,
+        districtIndex: 0,
+        preview: this.buildPreview(this.data.provinces[this.data.provinceIndex]?.name),
+      });
+      return;
     }
+
+    const cityIndex = this.findIndex(cities, selectedCityId);
+    const city = cities[cityIndex];
+    this.setData({ cities, cityIndex, districtIndex: 0 });
+    await this.loadDistricts(city.id, city.name, selectedDistrictId);
   },
 
-  async loadDistricts(cityId: string, cityName?: string) {
+  async loadDistricts(cityId: string, cityName?: string, selectedDistrictId?: string) {
     const districts = await regionService.listByLevel('district', cityId);
-    const preview = [
+    const districtIndex = this.findIndex(districts, selectedDistrictId);
+    const preview = this.buildPreview(
       this.data.provinces[this.data.provinceIndex]?.name,
       cityName || this.data.cities[this.data.cityIndex]?.name,
-      districts[0]?.name,
-    ]
-      .filter(Boolean)
-      .join(' / ');
-    this.setData({ districts, districtIndex: 0, preview });
+      districts[districtIndex]?.name,
+    );
+    this.setData({ districts, districtIndex, preview });
   },
 
   async handleProvinceChange(event: any) {
@@ -56,13 +101,11 @@ Page({
 
   handleDistrictChange(event: any) {
     const districtIndex = Number(event.detail.value);
-    const preview = [
+    const preview = this.buildPreview(
       this.data.provinces[this.data.provinceIndex]?.name,
       this.data.cities[this.data.cityIndex]?.name,
       this.data.districts[districtIndex]?.name,
-    ]
-      .filter(Boolean)
-      .join(' / ');
+    );
     this.setData({ districtIndex, preview });
   },
 

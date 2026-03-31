@@ -1,0 +1,672 @@
+import {
+  auditLogs,
+  classGroups,
+  contactRequests,
+  crossClassLeads,
+  feedbacks,
+  founderInvites,
+  joinRequests,
+  memberships,
+  notifications,
+  posts,
+  regions,
+  schools,
+  users,
+} from '../../mock/database';
+import { appStore } from '../../stores/app-store';
+import {
+  AuditLog,
+  AuthSession,
+  ClassGroup,
+  ContactRequest,
+  FounderInvite,
+  JoinRequest,
+  Membership,
+  NotificationItem,
+  PrivacySettings,
+  RegionNode,
+  ReviewDecision,
+  SchoolTerm,
+  User,
+} from '../../types/domain';
+import {
+  ApiMeta,
+  ApiResult,
+  ClassGroupCreateRequest,
+  ContactSubmitRequest,
+  GovernanceFeedbackRequest,
+  JoinRequestQueueResponse,
+  JoinRequestSubmitRequest,
+  SchoolVerifyRequest,
+} from '../../types/api';
+import { canReviewRequests } from '../../guards/access';
+import { selectCurrentIdentity } from '../../selectors/auth';
+import { anchorLabel } from '../../utils/format';
+import { maskName } from '../../utils/privacy';
+import { ServiceAdapter } from './base';
+
+function asyncResult<T>(factory: () => ApiResult<T>): Promise<ApiResult<T>> {
+  return new Promise((resolve) => {
+    setTimeout(() => resolve(factory()), 80);
+  });
+}
+
+function makeMeta(partial: Partial<ApiMeta> = {}): ApiMeta {
+  return {
+    requestId: `mock-${Date.now()}`,
+    source: 'mock',
+    ...partial,
+  };
+}
+
+function ok<T>(data: T, meta?: Partial<ApiMeta>): ApiResult<T> {
+  return {
+    success: true,
+    data,
+    meta: makeMeta(meta),
+  };
+}
+
+function fail<T>(message: string, code = 'BAD_REQUEST', data: T): ApiResult<T> {
+  return {
+    success: false,
+    data,
+    error: {
+      code,
+      message,
+    },
+    meta: makeMeta(),
+  };
+}
+
+function makeId(prefix: string): string {
+  return `${prefix}-${Date.now()}`;
+}
+
+function getCurrentUserRecord(): User | undefined {
+  const { currentUserId } = appStore.getState();
+  return users.find((item) => item.id === currentUserId);
+}
+
+function buildSession(user?: User): AuthSession {
+  if (!user) {
+    return {
+      loginStatus: 'anonymous',
+      profileStatus: 'missing',
+      wechatBound: false,
+      phoneBound: false,
+      initialized: false,
+      lastLoginAt: '',
+    };
+  }
+  return {
+    loginStatus: !user.wechatBound
+      ? 'anonymous'
+      : !user.phoneBound
+        ? 'wechat_logged_in'
+        : !user.profileInitialized
+          ? 'phone_bound'
+          : 'profile_ready',
+    profileStatus: user.profileInitialized ? 'ready' : 'initializing',
+    wechatBound: user.wechatBound,
+    phoneBound: user.phoneBound,
+    initialized: user.profileInitialized,
+    lastLoginAt: user.lastActiveAt,
+  };
+}
+
+function syncSession(user?: User): AuthSession {
+  const session = buildSession(user);
+  appStore.setAuthSession(session);
+  return session;
+}
+
+function ensureCurrentUser(): User {
+  const existing = getCurrentUserRecord();
+  if (existing) {
+    return existing;
+  }
+  const created: User = {
+    id: appStore.getState().currentUserId,
+    realName: '微信用户',
+    nickname: '新用户',
+    avatar: 'https://dummyimage.com/100x100/d9c5b2/5f4633&text=%E6%96%B0',
+    wechatBound: false,
+    phoneBound: false,
+    profileInitialized: false,
+    intro: '待初始化档案',
+    lastActiveAt: new Date().toISOString(),
+    classIds: [],
+    privacy: {
+      showAvatar: true,
+      showContact: false,
+      crossClassScope: 'closed',
+      reviewerAvailable: false,
+    },
+  };
+  users.unshift(created);
+  return created;
+}
+
+function ensureUserInClass(userId: string, classId: string) {
+  const user = users.find((item) => item.id === userId);
+  if (user && !user.classIds.includes(classId)) {
+    user.classIds.push(classId);
+  }
+}
+
+function ensureMembership(userId: string, classId: string, role: Membership['role']) {
+  const existing = memberships.find((item) => item.userId === userId && item.classId === classId);
+  if (existing) {
+    existing.role = role;
+    existing.verifiedStatus = 'verified';
+    return existing;
+  }
+  const created: Membership = {
+    id: makeId('membership'),
+    userId,
+    classId,
+    role,
+    verifiedStatus: 'verified',
+    joinedAt: new Date().toISOString(),
+  };
+  memberships.unshift(created);
+  ensureUserInClass(userId, classId);
+  return created;
+}
+
+function pushNotification(item: Omit<NotificationItem, 'id' | 'createdAt'>) {
+  notifications.unshift({
+    id: makeId('notification'),
+    createdAt: new Date().toISOString(),
+    ...item,
+  });
+}
+
+function syncCrossClassLeadForUser(user: User) {
+  const classId = user.classIds[0];
+  const classGroup = classGroups.find((item) => item.id === classId);
+  if (!classGroup) {
+    return;
+  }
+  const lead = crossClassLeads.find((item) => item.targetUserId === user.id);
+  const acceptsCrossClass = user.privacy.showContact && user.privacy.crossClassScope !== 'closed';
+  const nextTags = acceptsCrossClass ? ['开放联系申请', '受接收范围限制'] : ['当前关闭跨班申请'];
+  if (lead) {
+    lead.schoolId = classGroup.schoolId;
+    lead.regionId = classGroup.regionId;
+    lead.classHint = classGroup.displayName;
+    lead.maskedName = maskName(user.realName);
+    lead.acceptsCrossClass = acceptsCrossClass;
+    lead.tags = nextTags;
+    return;
+  }
+  crossClassLeads.unshift({
+    id: makeId('lead'),
+    targetUserId: user.id,
+    schoolId: classGroup.schoolId,
+    regionId: classGroup.regionId,
+    classHint: classGroup.displayName,
+    maskedName: maskName(user.realName),
+    acceptsCrossClass,
+    tags: nextTags,
+  });
+}
+
+function activateClassInternal(classId: string, secondFounderId?: string): ClassGroup | undefined {
+  const target = classGroups.find((item) => item.id === classId);
+  if (!target) {
+    return undefined;
+  }
+  const founderId = secondFounderId || 'u-chenyan';
+  if (!target.founderIds.includes(founderId)) {
+    target.founderIds.push(founderId);
+  }
+  if (!target.reviewerIds.includes(founderId)) {
+    target.reviewerIds.push(founderId);
+  }
+  ensureMembership(founderId, classId, 'reviewer');
+  target.status = 'active';
+  target.verifiedMemberCount = Math.max(target.verifiedMemberCount, 2);
+  pushNotification({
+    title: '班级已激活',
+    content: `${target.displayName} 已满足双创始人确认，可开放正式入班审核。`,
+    category: 'activation',
+    read: false,
+  });
+  return target;
+}
+
+function getSchoolVerifyStatus(schoolName: string): SchoolTerm['verifyStatus'] {
+  return /实验|一中|中学|小学/.test(schoolName) ? 'verified' : 'pending_review';
+}
+
+export const mockAdapter: ServiceAdapter = {
+  source: 'mock',
+  auth: {
+    getSession() {
+      return asyncResult(() => ok(syncSession(getCurrentUserRecord())));
+    },
+    initializeProfile() {
+      return asyncResult(() => {
+        const user = ensureCurrentUser();
+        user.profileInitialized = true;
+        user.lastActiveAt = new Date().toISOString();
+        if (!user.nickname) {
+          user.nickname = '微信用户';
+        }
+        if (!user.realName) {
+          user.realName = '待完善姓名';
+        }
+        if (!user.intro) {
+          user.intro = '档案已初始化，待补充更多线索。';
+        }
+        const session = syncSession(user);
+        return ok({ user, session });
+      });
+    },
+    loginWithWechat() {
+      return asyncResult(() => {
+        const user = ensureCurrentUser();
+        user.wechatBound = true;
+        user.lastActiveAt = new Date().toISOString();
+        const session = syncSession(user);
+        pushNotification({
+          title: '微信登录占位已执行',
+          content: '当前仅完成前端状态切换，openid 绑定和风控仍需下沉到云端。',
+          category: 'system',
+          read: false,
+        });
+        return ok(session, {
+          todo: ['Connect wx.login, code2Session and openid binding.'],
+        });
+      });
+    },
+    bindPhoneNumber() {
+      return asyncResult(() => {
+        const user = ensureCurrentUser();
+        user.phoneBound = true;
+        user.lastActiveAt = new Date().toISOString();
+        const session = syncSession(user);
+        pushNotification({
+          title: '手机号绑定占位已执行',
+          content: '当前仅变更本地状态，真实手机号授权与脱敏存储待接云开发。',
+          category: 'system',
+          read: false,
+        });
+        return ok(session, {
+          todo: ['Connect getPhoneNumber, encryptedData decryption and masked storage.'],
+        });
+      });
+    },
+    getCurrentIdentity() {
+      return asyncResult(() => {
+        const state = appStore.getState();
+        const user = ensureCurrentUser();
+        const classGroup = classGroups.find((item) => item.id === state.selectedClassId);
+        return ok(
+          selectCurrentIdentity({
+            state,
+            user,
+            classGroup,
+            memberships,
+          }),
+        );
+      });
+    },
+    updatePrivacySettings(partial: Partial<PrivacySettings>) {
+      return asyncResult(() => {
+        const user = ensureCurrentUser();
+        user.privacy = { ...user.privacy, ...partial };
+        syncCrossClassLeadForUser(user);
+        return ok(user);
+      });
+    },
+  },
+  region: {
+    listByLevel(level, parentId) {
+      return asyncResult(() =>
+        ok(regions.filter((item) => item.level === level && (parentId ? item.parentId === parentId : true))),
+      );
+    },
+    getRegionTrail(regionId) {
+      return asyncResult(() => {
+        const trail: RegionNode[] = [];
+        let current = regions.find((item) => item.id === regionId);
+        while (current) {
+          trail.unshift(current);
+          current = current.parentId ? regions.find((item) => item.id === current?.parentId) : undefined;
+        }
+        return ok(trail);
+      });
+    },
+  },
+  user: {
+    getCurrentUser() {
+      return asyncResult(() => {
+        const user = ensureCurrentUser();
+        syncSession(user);
+        return ok(user);
+      });
+    },
+    getById(userId) {
+      return asyncResult(() => ok(users.find((item) => item.id === userId)));
+    },
+    listClassMembers(classId) {
+      return asyncResult(() =>
+        ok(
+          memberships
+            .filter((membership) => membership.classId === classId && membership.verifiedStatus === 'verified')
+            .map((membership) => ({
+              membership,
+              user: users.find((user) => user.id === membership.userId) as User,
+            })),
+        ),
+      );
+    },
+  },
+  school: {
+    search(keyword, regionId) {
+      return asyncResult(() => {
+        const normalized = keyword.trim().toLowerCase();
+        const result = schools.filter((item) => {
+          const inRegion = item.regionId === regionId;
+          if (!normalized) {
+            return inRegion;
+          }
+          return (
+            inRegion &&
+            [item.schoolName, ...item.aliases, ...item.formerNames].some((text) => text.toLowerCase().includes(normalized))
+          );
+        });
+        return ok(result);
+      });
+    },
+    create(payload: SchoolVerifyRequest) {
+      return asyncResult(() => {
+        const item: SchoolTerm = {
+          id: makeId('school'),
+          aliases: [],
+          formerNames: [],
+          createdBy: appStore.getState().currentUserId,
+          createdAt: new Date().toISOString(),
+          verifyStatus: getSchoolVerifyStatus(payload.schoolName),
+          ...payload,
+        };
+        schools.unshift(item);
+        return ok(item);
+      });
+    },
+    getById(id) {
+      return asyncResult(() => ok(schools.find((item) => item.id === id)));
+    },
+  },
+  classGroup: {
+    listBySchool(schoolId) {
+      return asyncResult(() => ok(classGroups.filter((item) => item.schoolId === schoolId)));
+    },
+    getById(id) {
+      return asyncResult(() => ok(classGroups.find((item) => item.id === id)));
+    },
+    create(payload: ClassGroupCreateRequest) {
+      return asyncResult(() => {
+        const duplicates = classGroups.filter(
+          (item) =>
+            item.schoolId === payload.schoolId &&
+            item.anchorType === payload.anchorType &&
+            item.anchorYear === payload.anchorYear &&
+            item.classNumber === payload.classNumber,
+        );
+        if (duplicates.length) {
+          return ok({ item: undefined, duplicates });
+        }
+        const currentUserId = appStore.getState().currentUserId;
+        const item: ClassGroup = {
+          id: makeId('class'),
+          displayName: anchorLabel(payload.anchorType, payload.anchorYear, payload.classNumber),
+          status: 'pending_activation',
+          verifiedMemberCount: 1,
+          founderIds: [currentUserId],
+          reviewerIds: [currentUserId],
+          createdBy: currentUserId,
+          createdAt: new Date().toISOString(),
+          reviewSlaDays: 7,
+          memoryHints: payload.memoryHintsText.split('\n').map((item) => item.trim()).filter(Boolean),
+          schoolId: payload.schoolId,
+          regionId: payload.regionId,
+          anchorType: payload.anchorType,
+          anchorYear: payload.anchorYear,
+          classNumber: payload.classNumber,
+        };
+        classGroups.unshift(item);
+        ensureMembership(currentUserId, item.id, 'founder');
+        appStore.setClass(item.id);
+        return ok({ item, duplicates: [] });
+      });
+    },
+    activate(classId) {
+      return asyncResult(() => ok(activateClassInternal(classId)));
+    },
+  },
+  founderInvite: {
+    listByClass(classId) {
+      return asyncResult(() => ok(founderInvites.filter((item) => item.classId === classId)));
+    },
+    create(payload) {
+      return asyncResult(() => {
+        const item: FounderInvite = {
+          id: makeId('invite'),
+          classId: payload.classId,
+          inviterId: appStore.getState().currentUserId,
+          status: 'pending',
+          createdAt: new Date().toISOString(),
+          inviteeName: payload.inviteeName,
+          inviteeNote: payload.inviteeNote,
+        };
+        founderInvites.unshift(item);
+        return ok(item);
+      });
+    },
+    accept(inviteId) {
+      return asyncResult(() => {
+        const item = founderInvites.find((invite) => invite.id === inviteId);
+        if (!item) {
+          return fail('未找到邀请记录', 'NOT_FOUND', undefined);
+        }
+        item.status = 'accepted';
+        const secondFounder = users.find((user) => user.realName === item.inviteeName)?.id || 'u-chenyan';
+        activateClassInternal(item.classId, secondFounder);
+        return ok(item);
+      });
+    },
+  },
+  joinRequest: {
+    listByClass(classId) {
+      return asyncResult(() =>
+        ok<JoinRequestQueueResponse>({
+          items: joinRequests.filter((item) => item.classId === classId),
+          rules: [
+            '仅创始人 / 审核人且审核职责开启时可处理。',
+            '达到 2 位有效审核人后才会真正入班。',
+            '拒绝与冷却需服务端继续落地。',
+          ],
+        }),
+      );
+    },
+    submit(payload: JoinRequestSubmitRequest) {
+      return asyncResult(() => {
+        const item: JoinRequest = {
+          id: makeId('join'),
+          classId: payload.classId,
+          applicantId: appStore.getState().currentUserId,
+          relationDesc: payload.relationDesc,
+          materialsText: payload.materialsText,
+          materialsImages: [],
+          status: 'pending',
+          approvalCount: 0,
+          reviewerIds: [],
+          createdAt: new Date().toISOString(),
+          auditTrail: ['已提交，等待 2 位有效审核人处理'],
+        };
+        joinRequests.unshift(item);
+        appStore.setRole('applicant');
+        pushNotification({
+          title: '入班申请已提交',
+          content: '申请已进入双审核队列，等待两位有效审核人处理。',
+          category: 'review',
+          read: false,
+        });
+        return ok(item);
+      });
+    },
+    review(requestId: string, decision: ReviewDecision) {
+      return asyncResult(() => {
+        const state = appStore.getState();
+        const currentUser = ensureCurrentUser();
+        const item = joinRequests.find((request) => request.id === requestId);
+        const classGroup = classGroups.find((group) => group.id === item?.classId);
+        if (!item || !classGroup) {
+          return fail('未找到审核申请', 'NOT_FOUND', undefined);
+        }
+        const canReview = canReviewRequests({
+          actingRole: state.actingRole,
+          reviewerAvailable: currentUser.privacy.reviewerAvailable,
+          session: state.authSession,
+          classStatus: classGroup.status,
+        });
+        if (!canReview) {
+          return fail('当前身份不满足有效审核条件', 'FORBIDDEN', item);
+        }
+        if (decision === 'approve') {
+          if (!item.reviewerIds.includes(currentUser.id)) {
+            item.reviewerIds.push(currentUser.id);
+            item.approvalCount = item.reviewerIds.length;
+            item.auditTrail.unshift(`审核人 ${currentUser.realName} 于 ${new Date().toISOString()} 执行通过`);
+          }
+          if (item.approvalCount >= 2) {
+            item.status = 'approved';
+            ensureMembership(item.applicantId, item.classId, 'member');
+            const applicant = users.find((user) => user.id === item.applicantId);
+            if (applicant) {
+              ensureUserInClass(applicant.id, item.classId);
+            }
+            pushNotification({
+              title: '入班申请已通过',
+              content: `${classGroup.displayName} 的申请已达到 2 位有效审核人同意。`,
+              category: 'review',
+              read: false,
+            });
+          } else {
+            item.status = 'pending';
+            item.auditTrail.unshift(`当前已获 ${item.approvalCount} / 2 位有效审核人同意`);
+          }
+        } else {
+          item.status = 'rejected';
+          item.auditTrail.unshift(`审核人 ${currentUser.realName} 于 ${new Date().toISOString()} 执行驳回，待进入冷却期`);
+        }
+        auditLogs.unshift({
+          id: makeId('audit'),
+          classId: item.classId,
+          operatorId: currentUser.id,
+          actionType: `join_request_${decision}`,
+          targetId: requestId,
+          detail:
+            decision === 'approve'
+              ? `申请当前审核进度 ${item.approvalCount} / 2`
+              : '申请被驳回，后续应进入冷却与风控复核',
+          createdAt: new Date().toISOString(),
+        });
+        return ok(item);
+      });
+    },
+  },
+  messageBoard: {
+    list(classId) {
+      return asyncResult(() => ok(posts.filter((item) => item.classId === classId)));
+    },
+    create(payload) {
+      return asyncResult(() => {
+        posts.unshift({
+          id: makeId('post'),
+          classId: payload.classId,
+          authorId: appStore.getState().currentUserId,
+          content: payload.content,
+          type: payload.type,
+          status: 'visible',
+          createdAt: new Date().toISOString(),
+          replyCount: 0,
+        });
+        return ok(true);
+      });
+    },
+  },
+  crossClass: {
+    search(keyword, schoolId) {
+      return asyncResult(() => {
+        const normalized = keyword.trim();
+        const result = crossClassLeads.filter(
+          (item) =>
+            item.schoolId === schoolId &&
+            item.acceptsCrossClass &&
+            (!normalized || item.classHint.includes(normalized) || item.maskedName.includes(normalized)),
+        );
+        return ok(result);
+      });
+    },
+    listReachable() {
+      return asyncResult(() => ok(crossClassLeads.filter((item) => item.acceptsCrossClass)));
+    },
+  },
+  contact: {
+    list() {
+      return asyncResult(() => ok(contactRequests));
+    },
+    submit(payload: ContactSubmitRequest) {
+      return asyncResult(() => {
+        const item: ContactRequest = {
+          id: makeId('contact'),
+          fromUserId: appStore.getState().currentUserId,
+          toUserId: payload.toUserId,
+          sourceClassId: payload.sourceClassId,
+          relationDesc: payload.relationDesc,
+          requestType: payload.requestType,
+          status: 'pending',
+          createdAt: new Date().toISOString(),
+        };
+        contactRequests.unshift(item);
+        pushNotification({
+          title: '联系申请已发送',
+          content: '联系申请已进入待处理队列，频控与冷却规则仍需以后端为准。',
+          category: 'contact',
+          read: false,
+        });
+        return ok(item);
+      });
+    },
+  },
+  notification: {
+    list() {
+      return asyncResult(() => ok(notifications));
+    },
+  },
+  governance: {
+    listAuditLogs(classId) {
+      return asyncResult(() => ok(auditLogs.filter((item) => item.classId === classId)));
+    },
+    submitFeedback(payload: GovernanceFeedbackRequest) {
+      return asyncResult(() => {
+        const item = {
+          id: makeId('feedback'),
+          targetId: payload.targetId,
+          feedbackType: payload.feedbackType,
+          reporterId: appStore.getState().currentUserId,
+          content: payload.content,
+          status: 'pending',
+          createdAt: new Date().toISOString(),
+        };
+        feedbacks.unshift(item);
+        return ok(item);
+      });
+    },
+  },
+};
