@@ -466,6 +466,13 @@ export const mockAdapter: ServiceAdapter = {
         classGroups.unshift(item);
         ensureMembership(currentUserId, item.id, 'founder');
         appStore.setClass(item.id);
+        appStore.setRole('founder');
+        pushNotification({
+          title: '班级已创建，等待激活',
+          content: `${item.displayName} 已创建成功，请继续邀请至少 1 位共同创始人确认。`,
+          category: 'activation',
+          read: false,
+        });
         return ok({ item, duplicates: [] });
       });
     },
@@ -479,6 +486,22 @@ export const mockAdapter: ServiceAdapter = {
     },
     create(payload) {
       return asyncResult(() => {
+        const classGroup = classGroups.find((item) => item.id === payload.classId);
+        if (!classGroup) {
+          return fail('未找到待激活班级', 'NOT_FOUND', undefined);
+        }
+        if (classGroup.status === 'active') {
+          return fail('班级已激活，无需继续发送创始人邀请', 'BAD_REQUEST', undefined);
+        }
+        const duplicateInvite = founderInvites.find(
+          (item) =>
+            item.classId === payload.classId &&
+            item.status === 'pending' &&
+            item.inviteeName.trim() === payload.inviteeName.trim(),
+        );
+        if (duplicateInvite) {
+          return fail('该邀请对象已在待确认列表中', 'BAD_REQUEST', undefined);
+        }
         const item: FounderInvite = {
           id: makeId('invite'),
           classId: payload.classId,
@@ -489,6 +512,12 @@ export const mockAdapter: ServiceAdapter = {
           inviteeNote: payload.inviteeNote,
         };
         founderInvites.unshift(item);
+        pushNotification({
+          title: '已发送共同创始人邀请',
+          content: `${classGroup.displayName} 已向 ${payload.inviteeName} 发起确认邀请。`,
+          category: 'activation',
+          read: false,
+        });
         return ok(item);
       });
     },

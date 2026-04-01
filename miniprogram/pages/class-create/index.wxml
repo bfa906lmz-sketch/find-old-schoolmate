@@ -5,25 +5,34 @@
   </view>
 
   <info-card title="创建信息" subtitle="{{schoolName}} · {{regionLabel}}">
-    <view class="form-item">
-      <text class="form-label">锚点类型</text>
-      <picker class="picker" mode="selector" range="{{anchorTypeOptions}}" value="{{anchorTypeIndex}}" bindchange="handleAnchorTypeChange">
-        <view class="picker-value">{{anchorTypeOptions[anchorTypeIndex]}}</view>
-      </picker>
+    <view wx:if="{{!canSubmit}}" class="stack gap-12">
+      <empty-state title="请先确认学校上下文" description="班级必须挂在明确学校词条下，先选地域，再从学校搜索结果进入创建。" />
+      <view class="button-secondary button-block" bindtap="handlePickRegion">先选地域</view>
+      <view class="button-secondary button-block" bindtap="handlePickSchool">去学校搜索页选择学校</view>
     </view>
-    <view class="form-item">
-      <text class="form-label">年份</text>
-      <input class="input" type="number" value="{{anchorYear}}" bindinput="handleYearInput" />
+
+    <view wx:else>
+      <view class="form-item">
+        <text class="form-label">锚点类型</text>
+        <picker class="picker" mode="selector" range="{{anchorTypeOptions}}" value="{{anchorTypeIndex}}" bindchange="handleAnchorTypeChange">
+          <view class="picker-value">{{anchorTypeOptions[anchorTypeIndex]}}</view>
+        </picker>
+      </view>
+      <view class="form-item">
+        <text class="form-label">年份</text>
+        <input class="input" type="number" value="{{anchorYear}}" bindinput="handleYearInput" />
+      </view>
+      <view class="form-item">
+        <text class="form-label">班级号</text>
+        <input class="input" type="number" value="{{classNumber}}" bindinput="handleClassNumberInput" />
+      </view>
+      <view class="form-item">
+        <text class="form-label">公开记忆线索</text>
+        <textarea class="textarea" value="{{memoryHintsText}}" bindinput="handleHintsInput"></textarea>
+      </view>
+      <view class="tiny muted">至少填写 1 条能帮助游客判断是否找对班级的线索。</view>
+      <view class="button-primary button-block create-button" bindtap="handleSubmit">创建班级</view>
     </view>
-    <view class="form-item">
-      <text class="form-label">班级号</text>
-      <input class="input" type="number" value="{{classNumber}}" bindinput="handleClassNumberInput" />
-    </view>
-    <view class="form-item">
-      <text class="form-label">公开记忆线索</text>
-      <textarea class="textarea" value="{{memoryHintsText}}" bindinput="handleHintsInput"></textarea>
-    </view>
-    <view class="button-primary button-block" bindtap="handleSubmit">创建班级</view>
   </info-card>
 
   <view wx:if="{{duplicates.length}}" class="section">
@@ -33,9 +42,16 @@
         <view wx:for="{{duplicates}}" wx:key="id" class="duplicate-row">
           <view>
             <view class="duplicate-title">{{item.displayName}}</view>
-            <view class="tiny">{{item.status === 'active' ? '已激活' : '待激活'}} · 已认证 {{item.verifiedMemberCount}} 人</view>
+            <view class="tiny">{{item.status === 'active' ? '已激活，可优先申请加入' : '待激活，可先查看当前进度'}} · 已认证 {{item.verifiedMemberCount}} 人</view>
           </view>
-          <view class="button-secondary mini-button" data-class-id="{{item.id}}" bindtap="handleUseDuplicate">查看</view>
+          <view
+            class="button-secondary mini-button"
+            data-class-id="{{item.id}}"
+            data-status="{{item.status}}"
+            bindtap="handleUseDuplicate"
+          >
+            {{item.status === 'active' ? '查看线索' : '查看进度'}}
+          </view>
         </view>
       </view>
     </info-card>

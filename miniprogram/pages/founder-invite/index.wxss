@@ -1,3 +1,16 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.gap-12 {
+  gap: 12rpx;
+}
+
+.submit-button {
+  margin-top: 16rpx;
+}
+
 .mini-button {
   min-height: 60rpx;
   padding: 0 20rpx;

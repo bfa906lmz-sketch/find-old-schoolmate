@@ -1,25 +1,39 @@
 <view class="page">
   <view class="page-header">
     <view class="page-title">班级待激活</view>
-    <view class="page-desc">{{className}}</view>
+    <view class="page-desc">{{className}} · {{schoolName}} · {{regionLabel}}</view>
   </view>
 
   <info-card title="激活进度" subtitle="双创始人机制用于冷启动期降低误建。">
-    <view class="row wrap gap-12">
-      <status-tag text="{{status === 'active' ? '已激活' : '待激活'}}" tone="{{status === 'active' ? 'success' : 'warning'}}" />
-      <view class="pill">创始人 {{founderCount}} / 2</view>
-      <view class="pill">邀请记录 {{inviteCount}}</view>
+    <view wx:if="{{!hasClass}}" class="stack gap-12">
+      <empty-state title="当前还没有班级上下文" description="先从学校搜索结果进入班级，或先创建一个新班级。" />
+      <view class="button-secondary button-block" bindtap="handleCreateClass">去创建班级</view>
     </view>
-    <view class="divider"></view>
-    <view class="stack">
-      <view wx:for="{{rules}}" wx:key="*this" class="muted">• {{item}}</view>
+
+    <view wx:else>
+      <view class="row wrap gap-12">
+        <status-tag text="{{status === 'active' ? '已激活' : '待激活'}}" tone="{{status === 'active' ? 'success' : 'warning'}}" />
+        <view class="pill">创始人 {{founderCount}} / 2</view>
+        <view class="pill">邀请记录 {{inviteCount}}</view>
+        <view class="pill">已确认 {{acceptedInviteCount}}</view>
+      </view>
+      <view class="divider"></view>
+      <view class="stack gap-12">
+        <view wx:for="{{tips}}" wx:key="*this" class="tiny muted">• {{item}}</view>
+      </view>
+      <view class="divider"></view>
+      <view class="stack">
+        <view wx:for="{{rules}}" wx:key="*this" class="muted">• {{item}}</view>
+      </view>
     </view>
   </info-card>
 
   <info-card title="下一步">
-    <view class="stack">
-      <view wx:if="{{status !== 'active'}}" class="button-primary button-block" bindtap="handleInviteFounder">继续邀请创始人</view>
-      <view wx:if="{{status === 'active'}}" class="button-secondary button-block" bindtap="handleViewInner">进入班级内部页</view>
+    <view class="stack gap-12">
+      <view wx:if="{{hasClass && canInvite}}" class="button-primary button-block" bindtap="handleInviteFounder">继续邀请创始人</view>
+      <view wx:if="{{hasClass && !canInvite && status !== 'active'}}" class="button-secondary button-block" bindtap="handleViewClue">先回公开线索页查看</view>
+      <view wx:if="{{hasClass && status === 'active'}}" class="button-secondary button-block" bindtap="handleViewInner">进入班级内部页</view>
+      <view wx:if="{{hasClass}}" class="button-secondary button-block" bindtap="handleViewClue">查看公开线索页</view>
     </view>
   </info-card>
 </view>

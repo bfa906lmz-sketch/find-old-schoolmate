@@ -1,3 +1,16 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.gap-12 {
+  gap: 12rpx;
+}
+
+.create-button {
+  margin-top: 16rpx;
+}
+
 .duplicate-row {
   display: flex;
   align-items: center;

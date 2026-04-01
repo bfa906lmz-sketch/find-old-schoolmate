@@ -1,13 +1,19 @@
 import { ROUTES } from '../../constants/routes';
 import { appStore } from '../../stores/app-store';
-import { classService, founderInviteService } from '../../services/index';
+import { classService, founderInviteService, regionService, schoolService } from '../../services/index';
 
 Page({
   data: {
-    className: '',
+    className: '未选择班级',
+    schoolName: '未选择学校',
+    regionLabel: '未选择地域',
     founderCount: 0,
     inviteCount: 0,
+    acceptedInviteCount: 0,
     status: 'pending_activation',
+    canInvite: false,
+    hasClass: false,
+    tips: [] as string[],
     rules: [
       '第一个创建者创建后，班级进入待激活状态',
       '必须再有 1 位可信创始人确认，班级才正式激活',
@@ -16,16 +22,50 @@ Page({
   },
 
   async onShow() {
-    const classId = appStore.getState().selectedClassId;
-    const [classGroup, invites] = await Promise.all([
-      classService.getById(classId),
-      founderInviteService.listByClass(classId),
+    const state = appStore.getState();
+    const { selectedClassId, selectedSchoolId, selectedRegionId, currentUserId } = state;
+
+    if (!selectedClassId) {
+      this.setData({
+        className: '未选择班级',
+        schoolName: selectedSchoolId ? '请先创建或选择班级' : '未选择学校',
+        regionLabel: selectedRegionId ? '当前上下文缺少班级' : '未选择地域',
+        founderCount: 0,
+        inviteCount: 0,
+        acceptedInviteCount: 0,
+        status: 'pending_activation',
+        canInvite: false,
+        hasClass: false,
+        tips: ['请先从学校搜索页或创建班级页进入具体班级。'],
+      });
+      return;
+    }
+
+    const [classGroup, invites, school, trail] = await Promise.all([
+      classService.getById(selectedClassId),
+      founderInviteService.listByClass(selectedClassId),
+      schoolService.getById(selectedSchoolId),
+      regionService.getRegionTrail(selectedRegionId),
     ]);
+    const acceptedInviteCount = invites.filter((item) => item.status === 'accepted').length;
+    const canInvite = classGroup.status !== 'active' && classGroup.founderIds.includes(currentUserId);
+    const tips = classGroup.status === 'active'
+      ? ['班级已满足双创始人确认，可继续进入班级内部页。']
+      : canInvite
+        ? ['你当前是该班创始人，可继续邀请可信同班成员完成激活。']
+        : ['你当前不是该班创始人，可先查看公开线索或等待现有创始人继续推进。'];
+
     this.setData({
       className: classGroup.displayName,
+      schoolName: school?.schoolName || '未选择学校',
+      regionLabel: trail.length ? trail.map((item) => item.name).join(' / ') : '未选择地域',
       founderCount: classGroup.founderIds.length,
       inviteCount: invites.length,
+      acceptedInviteCount,
       status: classGroup.status,
+      canInvite,
+      hasClass: true,
+      tips,
     });
   },
 
@@ -35,5 +75,13 @@ Page({
 
   handleViewInner() {
     wx.navigateTo({ url: ROUTES.classHome });
+  },
+
+  handleViewClue() {
+    wx.navigateTo({ url: ROUTES.classClue });
+  },
+
+  handleCreateClass() {
+    wx.navigateTo({ url: ROUTES.classCreate });
   },
 });
