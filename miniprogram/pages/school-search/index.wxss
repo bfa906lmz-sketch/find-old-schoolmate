@@ -11,6 +11,11 @@
   margin-top: 16rpx;
 }
 
+.result-summary {
+  margin-bottom: 16rpx;
+  color: #7a6a55;
+}
+
 .class-row {
   display: flex;
   align-items: center;

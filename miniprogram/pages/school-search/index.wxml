@@ -1,22 +1,32 @@
 <view class="page">
   <view class="page-header">
     <view class="page-title">学校搜索结果</view>
-    <view class="page-desc">当前地域：{{regionLabel}}。平台不预置全国学校库，搜不到时可创建学校词条。</view>
+    <view class="page-desc">当前地域：{{regionLabel}}。搜索结果仅限当前地域，不跨地域展示。</view>
   </view>
 
   <info-card title="搜索学校" subtitle="先按地域收敛，再做学校名模糊匹配。">
     <view class="row gap-12">
-      <input class="input search-input" placeholder="输入学校名、简称或曾用名" value="{{keyword}}" bindinput="handleKeywordInput" />
+      <input
+        class="input search-input"
+        placeholder="输入学校名、简称或曾用名"
+        value="{{keyword}}"
+        confirm-type="search"
+        bindinput="handleKeywordInput"
+        bindconfirm="handleSearch"
+      />
       <view class="button-secondary search-button" bindtap="handleSearch">搜索</view>
     </view>
-    <view class="tiny search-tip">AI 联网校验与正式学校主页当前只做占位，不扩成学校社区。</view>
+    <view class="tiny search-tip">未输入关键词时，会先展示当前地域已收录学校。</view>
   </info-card>
 
   <view class="section">
     <view class="section-title">结果列表</view>
+    <view wx:if="{{resultSummary && !loading}}" class="tiny result-summary">{{resultSummary}}</view>
     <view wx:if="{{!results.length && !loading}}">
-      <empty-state title="未找到学校" description="可创建学校词条进入 AI 校验 / 官方复核流程。" />
-      <view class="button-primary button-block create-button" bindtap="handleCreateSchool">创建学校词条</view>
+      <empty-state title="{{emptyTitle}}" description="{{emptyDescription}}" />
+      <view wx:if="{{regionLabel !== '未选择地域'}}" class="button-primary button-block create-button" bindtap="handleCreateSchool">
+        {{keyword ? '创建“' + keyword + '”学校词条' : '创建学校词条'}}
+      </view>
     </view>
 
     <view class="stack" wx:else>

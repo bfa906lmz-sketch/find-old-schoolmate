@@ -5,3 +5,12 @@
   background: #f7f4ee;
   color: #6b5e51;
 }
+
+.stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.gap-12 {
+  gap: 12rpx;
+}

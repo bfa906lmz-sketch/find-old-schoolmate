@@ -9,21 +9,29 @@
       <text class="form-label">地域</text>
       <view class="input muted">{{regionLabel}}</view>
     </view>
-    <view class="form-item">
-      <text class="form-label">学校名称</text>
-      <input class="input" placeholder="例如：南山实验学校" value="{{schoolName}}" bindinput="handleNameInput" />
+
+    <view wx:if="{{!canSubmit}}" class="stack gap-12">
+      <empty-state title="请先选择地域" description="学校词条必须落在明确地域下，避免把全国同名学校混在一起。" />
+      <view class="button-secondary button-block" bindtap="handlePickRegion">先去选择地域</view>
     </view>
-    <view class="form-item">
-      <text class="form-label">学校类型</text>
-      <picker class="picker" mode="selector" range="{{schoolTypeOptions}}" value="{{schoolTypeIndex}}" bindchange="handleTypeChange">
-        <view class="picker-value">{{schoolTypeOptions[schoolTypeIndex]}}</view>
-      </picker>
+
+    <view wx:else>
+      <view class="form-item">
+        <text class="form-label">学校名称</text>
+        <input class="input" placeholder="例如：南山实验学校" value="{{schoolName}}" bindinput="handleNameInput" />
+      </view>
+      <view class="form-item">
+        <text class="form-label">学校类型</text>
+        <picker class="picker" mode="selector" range="{{schoolTypeOptions}}" value="{{schoolTypeIndex}}" bindchange="handleTypeChange">
+          <view class="picker-value">{{schoolTypeOptions[schoolTypeIndex]}}</view>
+        </picker>
+      </view>
+      <view class="form-item">
+        <text class="form-label">备注</text>
+        <textarea class="textarea" placeholder="简称、曾用名、停办、改名等" value="{{remark}}" bindinput="handleRemarkInput"></textarea>
+      </view>
+      <view class="button-primary button-block" bindtap="handleSubmit">提交创建</view>
+      <view wx:if="{{resultText}}" class="result">{{resultText}}</view>
     </view>
-    <view class="form-item">
-      <text class="form-label">备注</text>
-      <textarea class="textarea" placeholder="简称、曾用名、停办、改名等" value="{{remark}}" bindinput="handleRemarkInput"></textarea>
-    </view>
-    <view class="button-primary button-block" bindtap="handleSubmit">提交创建</view>
-    <view wx:if="{{resultText}}" class="result">{{resultText}}</view>
   </info-card>
 </view>

@@ -241,6 +241,27 @@ function getSchoolVerifyStatus(schoolName: string): SchoolTerm['verifyStatus'] {
   return /实验|一中|中学|小学/.test(schoolName) ? 'verified' : 'pending_review';
 }
 
+function collectRegionScopeIds(regionId: string): Set<string> {
+  const ids = new Set<string>();
+  if (!regionId) {
+    return ids;
+  }
+
+  const queue = [regionId];
+  while (queue.length) {
+    const currentId = queue.shift() as string;
+    if (ids.has(currentId)) {
+      continue;
+    }
+    ids.add(currentId);
+    regions
+      .filter((item) => item.parentId === currentId)
+      .forEach((item) => queue.push(item.id));
+  }
+
+  return ids;
+}
+
 export const mockAdapter: ServiceAdapter = {
   source: 'mock',
   auth: {
@@ -368,9 +389,13 @@ export const mockAdapter: ServiceAdapter = {
   school: {
     search(keyword, regionId) {
       return asyncResult(() => {
+        const regionScopeIds = collectRegionScopeIds(regionId);
+        if (!regionScopeIds.size) {
+          return ok([]);
+        }
         const normalized = keyword.trim().toLowerCase();
         const result = schools.filter((item) => {
-          const inRegion = item.regionId === regionId;
+          const inRegion = regionScopeIds.has(item.regionId);
           if (!normalized) {
             return inRegion;
           }

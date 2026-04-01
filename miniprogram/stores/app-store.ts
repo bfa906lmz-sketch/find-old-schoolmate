@@ -36,7 +36,11 @@ class AppStore {
   }
 
   setRegion(regionId: string) {
-    this.patch({ selectedRegionId: regionId });
+    this.patch({
+      selectedRegionId: regionId,
+      selectedSchoolId: '',
+      selectedClassId: '',
+    });
   }
 
   setSchool(schoolId: string) {

@@ -6,18 +6,35 @@ import { verifyStatusLabel } from '../../utils/format';
 
 Page({
   data: {
-    regionLabel: '',
+    regionLabel: '未选择地域',
     schoolName: '',
     remark: '',
     schoolTypeOptions: schoolTypeOptions.map((item) => item.label),
     schoolTypeIndex: 0,
     resultText: '',
+    canSubmit: false,
+  },
+
+  onLoad(options: Record<string, string>) {
+    const prefillName = decodeURIComponent(options.prefillName || '').trim();
+    if (prefillName) {
+      this.setData({ schoolName: prefillName });
+    }
   },
 
   async onShow() {
-    const trail = await regionService.getRegionTrail(appStore.getState().selectedRegionId);
+    const regionId = appStore.getState().selectedRegionId;
+    if (!regionId) {
+      this.setData({
+        regionLabel: '未选择地域',
+        canSubmit: false,
+      });
+      return;
+    }
+    const trail = await regionService.getRegionTrail(regionId);
     this.setData({
-      regionLabel: trail.map((item) => item.name).join(' / '),
+      regionLabel: trail.length ? trail.map((item) => item.name).join(' / ') : '未选择地域',
+      canSubmit: true,
     });
   },
 
@@ -34,12 +51,17 @@ Page({
   },
 
   async handleSubmit() {
+    const regionId = appStore.getState().selectedRegionId;
+    if (!regionId) {
+      wx.showToast({ title: '请先选择地域', icon: 'none' });
+      return;
+    }
     if (!this.data.schoolName.trim()) {
       wx.showToast({ title: '请填写学校名称', icon: 'none' });
       return;
     }
     const created = await schoolService.create({
-      regionId: appStore.getState().selectedRegionId,
+      regionId,
       schoolName: this.data.schoolName.trim(),
       schoolType: schoolTypeOptions[this.data.schoolTypeIndex].value,
       remark: this.data.remark.trim(),
@@ -50,5 +72,9 @@ Page({
     });
     wx.showToast({ title: '学校词条已创建', icon: 'success' });
     setTimeout(() => wx.redirectTo({ url: ROUTES.schoolSearch }), 350);
+  },
+
+  handlePickRegion() {
+    wx.navigateTo({ url: ROUTES.regionPicker });
   },
 });
