@@ -324,21 +324,24 @@ async function handleGetCurrentIdentity(event) {
   }
 
   const actualRoles = uniqRoles(roles);
+  const effectiveActingRole = actualRoles.includes(actingRole) ? actingRole : actualRoles[0] || 'guest';
+  const hasVerifiedMemberRole = actualRoles.some((role) => isVerifiedMemberRole(role));
+  const hasReviewRole = actualRoles.some((role) => ['founder', 'reviewer'].includes(role));
   return ok({
     userId: user.id,
     classId,
-    actingRole,
+    actingRole: effectiveActingRole,
     actualRoles,
-    isClassMember: actualRoles.some((role) => ['member', 'founder', 'reviewer'].includes(role)),
+    isClassMember: hasVerifiedMemberRole,
     isFounder: actualRoles.includes('founder'),
     isReviewer: actualRoles.includes('reviewer'),
-    canUseCrossClass: isVerifiedMemberRole(actingRole) && isProfileReady(session),
+    canUseCrossClass: hasVerifiedMemberRole && isProfileReady(session),
     canReview:
-      ['founder', 'reviewer'].includes(actingRole) &&
+      hasReviewRole &&
       user.privacy.reviewerAvailable &&
       isProfileReady(session) &&
       (!classGroup || classGroup.status === 'active'),
-    canManageGovernance: ['founder', 'reviewer'].includes(actingRole) && isProfileReady(session),
+    canManageGovernance: hasReviewRole && isProfileReady(session),
     phoneBound: !!user.phoneBound,
     profileReady: isProfileReady(session),
   });
