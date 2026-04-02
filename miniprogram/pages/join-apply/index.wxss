@@ -6,3 +6,28 @@
   color: #6b5e51;
   line-height: 1.6;
 }
+
+.image-chip {
+  width: 100%;
+  padding: 18rpx;
+  border: 1rpx solid #e4ddd2;
+  border-radius: 18rpx;
+  background: #fffcf8;
+  box-sizing: border-box;
+}
+
+.image-name {
+  display: block;
+  word-break: break-all;
+}
+
+.image-remove {
+  display: inline-block;
+  margin-top: 10rpx;
+  color: #8f3c32;
+  font-size: 24rpx;
+}
+
+.image-action {
+  margin-top: 12rpx;
+}

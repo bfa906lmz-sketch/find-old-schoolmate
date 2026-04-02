@@ -56,6 +56,7 @@ export interface JoinRequestSubmitRequest {
   classId: string;
   relationDesc: string;
   materialsText: string;
+  materialsImages: string[];
 }
 
 export interface JoinRequestReviewRequest {

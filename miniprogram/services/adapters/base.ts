@@ -44,6 +44,7 @@ export interface ServiceAdapter {
     getCurrentUser(): Promise<ApiResult<User>>;
     getById(userId: string): Promise<ApiResult<User | undefined>>;
     listClassMembers(classId: string): Promise<ApiResult<Array<{ membership: any; user: User }>>>;
+    listMockUsers(): Promise<ApiResult<User[]>>;
   };
   school: {
     search(keyword: string, regionId: string): Promise<ApiResult<SchoolTerm[]>>;
@@ -65,10 +66,12 @@ export interface ServiceAdapter {
     listByClass(classId: string): Promise<ApiResult<JoinRequestQueueResponse>>;
     submit(payload: JoinRequestSubmitRequest): Promise<ApiResult<any>>;
     review(requestId: string, decision: ReviewDecision): Promise<ApiResult<any>>;
+    remind(classId: string): Promise<ApiResult<{ notifiedReviewerIds: string[]; message: string }>>;
   };
   messageBoard: {
     list(classId: string): Promise<ApiResult<MessageBoardPost[]>>;
     create(payload: { classId: string; content: string; type: 'post' | 'announcement' }): Promise<ApiResult<boolean>>;
+    remove(postId: string): Promise<ApiResult<boolean>>;
   };
   crossClass: {
     search(keyword: string, schoolId: string): Promise<ApiResult<CrossClassLead[]>>;

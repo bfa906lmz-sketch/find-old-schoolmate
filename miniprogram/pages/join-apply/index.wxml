@@ -5,6 +5,7 @@
   </view>
 
   <info-card title="申请材料" subtitle="游客可发起申请，但不能直接进入班级内部页。">
+    <view class="submitted-box">当前申请人：{{userName}}{{requestStatus ? ' · ' + requestStatus : ''}}</view>
     <view class="form-item">
       <text class="form-label">关系说明</text>
       <textarea class="textarea" placeholder="例如：班主任姓黄，我坐靠窗第二排" value="{{relationDesc}}" bindinput="handleRelationInput"></textarea>
@@ -12,6 +13,17 @@
     <view class="form-item">
       <text class="form-label">补充材料</text>
       <textarea class="textarea" placeholder="可补充毕业照片段、同学姓名线索、活动记忆等" value="{{materialsText}}" bindinput="handleMaterialsInput"></textarea>
+    </view>
+    <view class="form-item">
+      <text class="form-label">图片材料</text>
+      <view class="row wrap gap-12">
+        <view wx:for="{{materialsImages}}" wx:key="*this" class="image-chip">
+          <text class="tiny image-name">{{item}}</text>
+          <text class="image-remove" data-index="{{index}}" bindtap="handleRemoveImage">删除</text>
+        </view>
+      </view>
+      <view class="button-secondary button-block image-action" bindtap="handleChooseImage">添加图片材料</view>
+      <view class="tiny">当前只保留本地临时文件路径，后续接云存储后替换成正式上传链路。</view>
     </view>
     <view class="button-primary button-block" bindtap="handleSubmit">提交申请</view>
     <view wx:if="{{submitted}}" class="submitted-box">

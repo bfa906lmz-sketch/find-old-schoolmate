@@ -2,3 +2,12 @@
 .clue-members {
   margin-top: 12rpx;
 }
+
+.submitted-box {
+  margin-bottom: 16rpx;
+  padding: 18rpx;
+  border-radius: 18rpx;
+  background: #f7f4ee;
+  color: #6b5e51;
+  line-height: 1.6;
+}

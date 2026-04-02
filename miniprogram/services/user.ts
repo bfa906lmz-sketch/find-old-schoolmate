@@ -10,4 +10,7 @@ export const userService = {
   listClassMembers(classId: string) {
     return runServiceCall((adapter) => adapter.user.listClassMembers(classId));
   },
+  listMockUsers() {
+    return runServiceCall((adapter) => adapter.user.listMockUsers());
+  },
 };

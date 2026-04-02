@@ -101,6 +101,24 @@ export const users: User[] = [
       reviewerAvailable: true,
     },
   },
+  {
+    id: 'u-wangxiao',
+    realName: '王晓',
+    nickname: '小晓',
+    avatar: 'https://dummyimage.com/100x100/d8c7ba/5f4633&text=%E7%8E%8B',
+    wechatBound: false,
+    phoneBound: false,
+    profileInitialized: false,
+    intro: '还在核对是不是当年的 1 班同学',
+    lastActiveAt: '2026-03-28 21:00',
+    classIds: [],
+    privacy: {
+      showAvatar: false,
+      showContact: false,
+      crossClassScope: 'closed',
+      reviewerAvailable: false,
+    },
+  },
 ];
 
 export const schools: SchoolTerm[] = [

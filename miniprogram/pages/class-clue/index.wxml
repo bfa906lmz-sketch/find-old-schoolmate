@@ -23,8 +23,9 @@
   </info-card>
 
   <info-card title="后续动作" subtitle="围绕找回人，不扩成社交平台。">
+    <view class="submitted-box">{{currentRequestText}}</view>
     <view class="stack">
-      <view class="button-primary button-block" bindtap="handleJoinApply">申请加入班级</view>
+      <view class="{{joinDisabled ? 'button-secondary' : 'button-primary'}} button-block" bindtap="handleJoinApply">{{joinButtonText}}</view>
       <view wx:if="{{canEnterInner}}" class="button-secondary button-block" bindtap="handleEnterInner">进入班级内部页</view>
       <view wx:if="{{isPending}}" class="button-secondary button-block" bindtap="handleOpenPending">查看待激活进度</view>
       <view class="button-secondary button-block" bindtap="handleCreateClass">创建其他班级</view>

@@ -373,6 +373,9 @@ export const mockAdapter: ServiceAdapter = {
     getById(userId) {
       return asyncResult(() => ok(users.find((item) => item.id === userId)));
     },
+    listMockUsers() {
+      return asyncResult(() => ok(users));
+    },
     listClassMembers(classId) {
       return asyncResult(() =>
         ok(
@@ -549,13 +552,36 @@ export const mockAdapter: ServiceAdapter = {
     },
     submit(payload: JoinRequestSubmitRequest) {
       return asyncResult(() => {
+        const currentUser = ensureCurrentUser();
+        const classGroup = classGroups.find((item) => item.id === payload.classId);
+        if (!classGroup) {
+          return fail('未找到班级', 'NOT_FOUND', undefined);
+        }
+        const existingMembership = memberships.find(
+          (item) =>
+            item.classId === payload.classId &&
+            item.userId === currentUser.id &&
+            item.verifiedStatus === 'verified',
+        );
+        if (existingMembership) {
+          return fail('你已经是该班级成员，无需重复申请', 'BAD_REQUEST', undefined);
+        }
+        const existingPending = joinRequests.find(
+          (item) =>
+            item.classId === payload.classId &&
+            item.applicantId === currentUser.id &&
+            ['pending', 'cooldown'].includes(item.status),
+        );
+        if (existingPending) {
+          return fail('你已提交过申请，请等待审核或冷却结束', 'BAD_REQUEST', existingPending);
+        }
         const item: JoinRequest = {
           id: makeId('join'),
           classId: payload.classId,
-          applicantId: appStore.getState().currentUserId,
+          applicantId: currentUser.id,
           relationDesc: payload.relationDesc,
           materialsText: payload.materialsText,
-          materialsImages: [],
+          materialsImages: payload.materialsImages,
           status: 'pending',
           approvalCount: 0,
           reviewerIds: [],
@@ -564,9 +590,18 @@ export const mockAdapter: ServiceAdapter = {
         };
         joinRequests.unshift(item);
         appStore.setRole('applicant');
+        auditLogs.unshift({
+          id: makeId('audit'),
+          classId: payload.classId,
+          operatorId: currentUser.id,
+          actionType: 'join_request_created',
+          targetId: item.id,
+          detail: `${currentUser.realName} 提交入班申请，当前等待 2 位有效审核人处理`,
+          createdAt: item.createdAt,
+        });
         pushNotification({
           title: '入班申请已提交',
-          content: '申请已进入双审核队列，等待两位有效审核人处理。',
+          content: `${classGroup.displayName} 收到新的入班申请，等待两位有效审核人处理。`,
           category: 'review',
           read: false,
         });
@@ -591,12 +626,16 @@ export const mockAdapter: ServiceAdapter = {
         if (!canReview) {
           return fail('当前身份不满足有效审核条件', 'FORBIDDEN', item);
         }
+        if (item.status !== 'pending') {
+          return fail('当前申请已处理完成，无需重复审核', 'BAD_REQUEST', item);
+        }
+        if (item.reviewerIds.includes(currentUser.id)) {
+          return fail('你已经处理过这条申请，需等待其他有效审核人继续', 'BAD_REQUEST', item);
+        }
         if (decision === 'approve') {
-          if (!item.reviewerIds.includes(currentUser.id)) {
-            item.reviewerIds.push(currentUser.id);
-            item.approvalCount = item.reviewerIds.length;
-            item.auditTrail.unshift(`审核人 ${currentUser.realName} 于 ${new Date().toISOString()} 执行通过`);
-          }
+          item.reviewerIds.push(currentUser.id);
+          item.approvalCount = item.reviewerIds.length;
+          item.auditTrail.unshift(`审核人 ${currentUser.realName} 于 ${new Date().toISOString()} 执行通过`);
           if (item.approvalCount >= 2) {
             item.status = 'approved';
             ensureMembership(item.applicantId, item.classId, 'member');
@@ -604,6 +643,9 @@ export const mockAdapter: ServiceAdapter = {
             if (applicant) {
               ensureUserInClass(applicant.id, item.classId);
             }
+            classGroup.verifiedMemberCount = memberships.filter(
+              (membership) => membership.classId === item.classId && membership.verifiedStatus === 'verified',
+            ).length;
             pushNotification({
               title: '入班申请已通过',
               content: `${classGroup.displayName} 的申请已达到 2 位有效审核人同意。`,
@@ -633,10 +675,61 @@ export const mockAdapter: ServiceAdapter = {
         return ok(item);
       });
     },
+    remind(classId: string) {
+      return asyncResult(() => {
+        const classGroup = classGroups.find((item) => item.id === classId);
+        if (!classGroup) {
+          return fail('未找到班级', 'NOT_FOUND', { notifiedReviewerIds: [], message: '' });
+        }
+        const pendingItems = joinRequests.filter((item) => item.classId === classId && item.status === 'pending');
+        const reviewerPool = classGroup.reviewerIds
+          .map((reviewerId) => users.find((user) => user.id === reviewerId))
+          .filter((user): user is User => !!user);
+        const activeReviewers = reviewerPool.filter((user) => user.privacy.reviewerAvailable);
+        const notifiedReviewerIds = activeReviewers.map((user) => user.id);
+        const message = pendingItems.length
+          ? `已向 ${activeReviewers.map((user) => user.realName).join('、') || '暂无有效审核人'} 发送提醒`
+          : '当前没有待处理申请，无需发送提醒';
+
+        pushNotification({
+          title: pendingItems.length ? '已发送审核提醒' : '审核队列为空',
+          content: pendingItems.length
+            ? `${classGroup.displayName} 当前有 ${pendingItems.length} 条待处理申请，请优先由有效审核人处理。`
+            : `${classGroup.displayName} 当前没有待审核申请。`,
+          category: 'review',
+          read: false,
+        });
+
+        auditLogs.unshift({
+          id: makeId('audit'),
+          classId,
+          operatorId: appStore.getState().currentUserId,
+          actionType: 'join_request_remind',
+          targetId: classId,
+          detail: pendingItems.length
+            ? `触发审核提醒，通知 ${notifiedReviewerIds.length} 位有效审核人`
+            : '尝试触发审核提醒，但当前队列为空',
+          createdAt: new Date().toISOString(),
+        });
+
+        return ok({ notifiedReviewerIds, message });
+      });
+    },
   },
   messageBoard: {
     list(classId) {
-      return asyncResult(() => ok(posts.filter((item) => item.classId === classId)));
+      return asyncResult(() =>
+        ok(
+          posts
+            .filter((item) => item.classId === classId)
+            .sort((left, right) => {
+              if (left.type !== right.type) {
+                return left.type === 'announcement' ? -1 : 1;
+              }
+              return left.createdAt < right.createdAt ? 1 : -1;
+            }),
+        ),
+      );
     },
     create(payload) {
       return asyncResult(() => {
@@ -649,6 +742,31 @@ export const mockAdapter: ServiceAdapter = {
           status: 'visible',
           createdAt: new Date().toISOString(),
           replyCount: 0,
+        });
+        return ok(true);
+      });
+    },
+    remove(postId) {
+      return asyncResult(() => {
+        const index = posts.findIndex((item) => item.id === postId);
+        if (index < 0) {
+          return fail('未找到留言', 'NOT_FOUND', false);
+        }
+        const item = posts[index];
+        const state = appStore.getState();
+        const allowed = item.authorId === state.currentUserId || ['founder', 'reviewer'].includes(state.actingRole);
+        if (!allowed) {
+          return fail('只有作者或班级治理角色可删除', 'FORBIDDEN', false);
+        }
+        posts.splice(index, 1);
+        auditLogs.unshift({
+          id: makeId('audit'),
+          classId: item.classId,
+          operatorId: state.currentUserId,
+          actionType: 'message_board_remove',
+          targetId: postId,
+          detail: `删除${item.type === 'announcement' ? '公告' : '留言'}：${item.content.slice(0, 24)}`,
+          createdAt: new Date().toISOString(),
         });
         return ok(true);
       });

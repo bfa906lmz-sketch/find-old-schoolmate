@@ -12,4 +12,7 @@ export const joinRequestService = {
   review(requestId: string, decision: ReviewDecision) {
     return runServiceCall((adapter) => adapter.joinRequest.review(requestId, decision));
   },
+  remind(classId: string) {
+    return runServiceCall((adapter) => adapter.joinRequest.remind(classId));
+  },
 };

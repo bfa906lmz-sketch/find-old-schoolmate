@@ -1,7 +1,7 @@
 import { roleOptions } from '../../constants/options';
 import { ROUTES } from '../../constants/routes';
 import { appStore } from '../../stores/app-store';
-import { classService, notificationService, regionService, schoolService, userService } from '../../services/index';
+import { authService, classService, notificationService, regionService, schoolService, userService } from '../../services/index';
 import { roleLabel } from '../../utils/format';
 import { privacySummary } from '../../utils/privacy';
 
@@ -32,6 +32,8 @@ Page({
     roleOptions: roleOptions.map((item) => item.label),
     roleIndex: 0,
     roleDesc: '',
+    userOptions: [] as string[],
+    userIndex: 0,
     regionLabel: '',
     schoolName: '',
     className: '',
@@ -49,8 +51,9 @@ Page({
 
   async onShow() {
     const state = appStore.getState();
-    const [user, trail, school, classGroup, notificationList] = await Promise.all([
+    const [user, mockUsers, trail, school, classGroup, notificationList] = await Promise.all([
       userService.getCurrentUser(),
+      userService.listMockUsers(),
       regionService.getRegionTrail(state.selectedRegionId),
       schoolService.getById(state.selectedSchoolId),
       classService.getById(state.selectedClassId),
@@ -58,10 +61,14 @@ Page({
     ]);
     const roleIndex = roleOptions.findIndex((item) => item.value === state.actingRole);
     const safeRoleIndex = roleIndex < 0 ? 0 : roleIndex;
+    const userIndex = mockUsers.findIndex((item) => item.id === state.currentUserId);
+    const safeUserIndex = userIndex < 0 ? 0 : userIndex;
 
     this.setData({
       roleIndex: safeRoleIndex,
       roleDesc: `${roleLabel(state.actingRole)} · ${roleOptions[safeRoleIndex].desc}`,
+      userOptions: mockUsers.map((item) => `${item.realName} · ${item.intro || '当前 mock 用户'}`),
+      userIndex: safeUserIndex,
       regionLabel: trail.length ? trail.map((item) => item.name).join(' / ') : '未选择地域',
       schoolName: school?.schoolName || '未选择学校',
       className: classGroup?.displayName || '未选择班级',
@@ -79,6 +86,29 @@ Page({
       roleIndex,
       roleDesc: `${roleLabel(option.value)} · ${option.desc}`,
     });
+  },
+
+  async handleUserChange(event: any) {
+    const state = appStore.getState();
+    const userIndex = Number(event.detail.value);
+    const mockUsers = await userService.listMockUsers();
+    const nextUser = mockUsers[userIndex];
+    if (!nextUser) {
+      return;
+    }
+
+    appStore.setCurrentUser(nextUser.id);
+    const classGroup = state.selectedClassId ? await classService.getById(state.selectedClassId) : undefined;
+    const nextRole = !state.selectedClassId || !nextUser.classIds.includes(state.selectedClassId)
+      ? 'guest'
+      : classGroup?.founderIds.includes(nextUser.id)
+        ? 'founder'
+        : classGroup?.reviewerIds.includes(nextUser.id)
+          ? 'reviewer'
+          : 'member';
+    appStore.setRole(nextRole);
+    await authService.getSession();
+    this.onShow();
   },
 
   handleNavigate(event: any) {

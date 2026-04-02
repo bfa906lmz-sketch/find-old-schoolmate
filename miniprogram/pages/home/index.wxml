@@ -26,6 +26,13 @@
       </view>
       <view class="divider"></view>
       <view class="form-item">
+        <text class="form-label">当前 mock 用户</text>
+        <picker class="picker" mode="selector" range="{{userOptions}}" value="{{userIndex}}" bindchange="handleUserChange">
+          <view class="picker-value">{{userOptions[userIndex] || '请选择用户'}}</view>
+        </picker>
+      </view>
+      <view class="divider"></view>
+      <view class="form-item">
         <text class="form-label">模拟身份</text>
         <picker class="picker" mode="selector" range="{{roleOptions}}" value="{{roleIndex}}" bindchange="handleRoleChange">
           <view class="picker-value">{{roleOptions[roleIndex]}}</view>
