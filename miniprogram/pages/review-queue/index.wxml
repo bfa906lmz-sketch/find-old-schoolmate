@@ -10,13 +10,39 @@
       <view class="pill">双审核通过</view>
       <view class="pill">审核记录留痕</view>
     </view>
+    <view class="submitted-box">{{reminderText}}</view>
+    <view class="row gap-12 wrap">
+      <view wx:if="{{canTriggerReminder}}" class="button-secondary mini-button" bindtap="handleRemind">发送提醒</view>
+      <view class="button-secondary mini-button" bindtap="handleOpenQueueRules">查看规则</view>
+    </view>
   </info-card>
 
   <view class="section">
-    <view class="section-title">待审核申请</view>
+    <view class="section-title">审核覆盖</view>
+    <info-card title="{{needsBackfill ? '有效审核人不足' : '审核覆盖正常'}}" subtitle="补位优先做小而清晰的处理：恢复职责或补充 1 位审核人。">
+      <view class="stack">
+        <view wx:for="{{reviewerRoster}}" wx:key="id" class="reviewer-item">
+          <view class="row-between gap-12">
+            <text>{{item.name}}</text>
+            <status-tag text="{{item.available ? '有效审核人' : '暂停审核职责'}}" tone="{{item.available ? 'success' : 'warning'}}" />
+          </view>
+          <view class="tiny">最近活跃：{{item.lastActiveAt}}</view>
+        </view>
+      </view>
+      <view wx:if="{{needsBackfill}}" class="row gap-12 wrap backfill-actions">
+        <view class="button-secondary mini-button" data-route="/pages/permission-settings/index" bindtap="handleNavigate">调整审核职责</view>
+        <view class="button-secondary mini-button" data-route="/pages/member-list/index" bindtap="handleNavigate">查看成员补位</view>
+      </view>
+    </info-card>
+  </view>
+
+  <view class="section">
+    <view class="section-title">申请队列</view>
     <view wx:if="{{requests.length}}" class="stack">
       <info-card wx:for="{{requests}}" wx:key="id" title="{{item.relationDesc}}" subtitle="{{item.materialsText}}" extra="{{item.status}}">
         <view class="tiny">申请时间：{{item.createdAt}}</view>
+        <view class="tiny">图片材料：{{item.materialsImages.length}} 张</view>
+        <view class="tiny">当前进度：{{item.approvalCount}} / 2</view>
         <view class="tiny">轨迹：{{item.auditTrail.join('；')}}</view>
         <view wx:if="{{canReview && item.status === 'pending'}}" class="row gap-12 action-row">
           <view class="button-primary mini-button" data-request-id="{{item.id}}" data-decision="approve" bindtap="handleDecision">通过</view>
@@ -24,7 +50,7 @@
         </view>
       </info-card>
     </view>
-    <empty-state wx:else title="暂无待审核申请" description="审核队列为空时，仍需维持至少两位有效审核人。" />
+    <empty-state wx:else title="暂无申请记录" description="当前没有入班申请，仍需维持至少两位有效审核人。" />
   </view>
 
   <view class="section">
