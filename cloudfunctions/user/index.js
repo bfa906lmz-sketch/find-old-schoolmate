@@ -119,6 +119,22 @@ async function loadClassIds(db, userId) {
   return Array.from(new Set((result.data || []).map((item) => item.classId).filter(Boolean)));
 }
 
+async function hasVerifiedMembership(db, userId, classId) {
+  if (!userId || !classId) {
+    return false;
+  }
+  const result = await db
+    .collection(COLLECTIONS.memberships)
+    .where({
+      userId,
+      classId,
+      verifiedStatus: 'verified',
+    })
+    .limit(1)
+    .get();
+  return Array.isArray(result.data) && result.data.length > 0;
+}
+
 async function ensureUserDoc(db, userId) {
   try {
     const result = await db.collection(COLLECTIONS.users).doc(userId).get();
@@ -186,6 +202,14 @@ async function handleListClassMembers(event) {
   const classId = String(event.classId || '').trim();
   if (!classId) {
     return ok([]);
+  }
+  const openid = getOpenId();
+  if (!openid) {
+    return fail('缺少用户身份', 'UNAUTHORIZED');
+  }
+  const canReadMembers = await hasVerifiedMembership(db, openid, classId);
+  if (!canReadMembers) {
+    return fail('仅本班已认证成员可查看成员列表', 'FORBIDDEN', { classId });
   }
   const membershipResult = await db
     .collection(COLLECTIONS.memberships)
