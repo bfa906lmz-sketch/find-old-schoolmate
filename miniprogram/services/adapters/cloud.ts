@@ -1,4 +1,5 @@
 import { CLOUD_FUNCTIONS } from '../../config/env';
+import { appStore } from '../../stores/app-store';
 import { ApiMeta, ApiResult, ClassGroupCreateRequest, JoinRequestSubmitRequest, SchoolVerifyRequest } from '../../types/api';
 import { ReviewDecision } from '../../types/domain';
 import { ServiceAdapter } from './base';
@@ -36,6 +37,13 @@ async function callCloudFunction<T>(name: string, data: Record<string, unknown>)
     console.warn(`cloud function ${name} failed`, error);
     return undefined;
   }
+}
+
+function fallbackMeta(todo: string[]): ApiMeta {
+  return makeMeta({
+    fallbackToMock: true,
+    todo,
+  });
 }
 
 export const cloudAdapter: ServiceAdapter = {
@@ -87,33 +95,89 @@ export const cloudAdapter: ServiceAdapter = {
   },
   school: {
     async search(keyword, regionId) {
-      return withCloudMeta(await mockAdapter.school.search(keyword, regionId));
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.school, {
+        action: 'search',
+        keyword,
+        regionId,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.school.search(keyword, regionId)),
+        meta: fallbackMeta(['School search is still reading mock data because the school cloud function is unavailable.']),
+      };
     },
     async create(payload: SchoolVerifyRequest) {
-      await callCloudFunction(CLOUD_FUNCTIONS.schoolVerify, payload);
-      return withCloudMeta(await mockAdapter.school.create(payload), false, [
-        'Current cloud mode still writes school drafts into local mock cache until cloud DB is wired.',
-      ]);
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.school, {
+        action: 'create',
+        ...payload,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.school.create(payload)),
+        meta: fallbackMeta(['School create fell back to mock because the school cloud function is unavailable.']),
+      };
     },
     async getById(id) {
-      return withCloudMeta(await mockAdapter.school.getById(id));
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.school, {
+        action: 'getById',
+        id,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.school.getById(id)),
+        meta: fallbackMeta(['School detail is still reading mock data because the school cloud function is unavailable.']),
+      };
     },
   },
   classGroup: {
     async listBySchool(schoolId) {
-      return withCloudMeta(await mockAdapter.classGroup.listBySchool(schoolId));
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.classGroup, {
+        action: 'list',
+        schoolId,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.classGroup.listBySchool(schoolId)),
+        meta: fallbackMeta(['Class list is still reading mock data because the classGroup cloud function is unavailable.']),
+      };
     },
     async getById(id) {
-      return withCloudMeta(await mockAdapter.classGroup.getById(id));
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.classGroup, {
+        action: 'getById',
+        id,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.classGroup.getById(id)),
+        meta: fallbackMeta(['Class detail is still reading mock data because the classGroup cloud function is unavailable.']),
+      };
     },
     async create(payload: ClassGroupCreateRequest) {
-      await callCloudFunction(CLOUD_FUNCTIONS.classGroup, {
+      const cloudResult = await callCloudFunction<{ item?: any; duplicates: any[] }>(CLOUD_FUNCTIONS.classGroup, {
         action: 'create',
         ...payload,
       });
-      return withCloudMeta(await mockAdapter.classGroup.create(payload), false, [
-        'Current cloud mode still caches created classes locally until cloud DB is ready.',
-      ]);
+      if (cloudResult?.success && cloudResult.data?.item) {
+        appStore.setClass(cloudResult.data.item.id);
+        appStore.setRole('founder');
+      }
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.classGroup.create(payload)),
+        meta: fallbackMeta(['Class create fell back to mock because the classGroup cloud function is unavailable.']),
+      };
     },
     async activate(classId) {
       await callCloudFunction(CLOUD_FUNCTIONS.classGroup, {
@@ -138,22 +202,33 @@ export const cloudAdapter: ServiceAdapter = {
   },
   joinRequest: {
     async listByClass(classId) {
-      await callCloudFunction(CLOUD_FUNCTIONS.joinRequest, {
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.joinRequest, {
         action: 'list',
         classId,
       });
-      return withCloudMeta(await mockAdapter.joinRequest.listByClass(classId), false, [
-        'Queue still reads local mock cache until cloud DB query is connected.',
-      ]);
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.joinRequest.listByClass(classId)),
+        meta: fallbackMeta(['Join request queue is still reading mock data because the joinRequest cloud function is unavailable.']),
+      };
     },
     async submit(payload: JoinRequestSubmitRequest) {
-      await callCloudFunction(CLOUD_FUNCTIONS.joinRequest, {
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.joinRequest, {
         action: 'submit',
         ...payload,
       });
-      return withCloudMeta(await mockAdapter.joinRequest.submit(payload), false, [
-        'Submit currently mirrors to local cache after cloud function placeholder.',
-      ]);
+      if (cloudResult?.success) {
+        appStore.setRole('applicant');
+      }
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.joinRequest.submit(payload)),
+        meta: fallbackMeta(['Join request submit fell back to mock because the joinRequest cloud function is unavailable.']),
+      };
     },
     async review(requestId: string, decision: ReviewDecision) {
       await callCloudFunction(CLOUD_FUNCTIONS.joinRequest, {

@@ -8,6 +8,7 @@ export const DATA_SOURCE_OPTIONS: Array<{ label: string; value: DataSourceMode; 
 ];
 
 export const CLOUD_FUNCTIONS = {
+  school: 'school',
   schoolVerify: 'schoolVerify',
   classGroup: 'classGroup',
   joinRequest: 'joinRequest',

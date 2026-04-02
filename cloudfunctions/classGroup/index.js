@@ -1,34 +1,19 @@
 'use strict';
 
-const FUNCTION_NAME = 'classGroup';
+let cloud;
+try {
+  cloud = require('wx-server-sdk');
+  cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+} catch (error) {
+  cloud = null;
+}
 
-const TODO_BY_ACTION = {
-  checkDuplicate: [
-    'Load same-school candidate classes from cloud database.',
-    'Normalize anchorType + anchorYear + classNumber before compare.',
-    'Return duplicate candidates ranked by exact / fuzzy match confidence.',
-  ],
-  list: [
-    'Read class groups by schoolId from cloud database instead of placeholder data.',
-    'Filter by status / anchor fields on the server when query params exist.',
-  ],
-  getById: [
-    'Fetch class group detail by _id from cloud database.',
-    'Join founder / reviewer summary fields when needed.',
-  ],
-  create: [
-    'Bind operator identity from openid instead of trusting client payload.',
-    'Validate schoolId / regionId / anchorType / anchorYear / classNumber on the server.',
-    'Check duplicate class rules before create.',
-    'Use transaction when creating classGroup + founder membership + audit log.',
-    'Write notification / audit log after create succeeds.',
-  ],
-  activate: [
-    'Bind operator identity from openid instead of trusting client payload.',
-    'Validate founder invitation / second-founder confirmation on the server.',
-    'Use transaction for activation, membership updates, and class status transition.',
-    'Write notification / audit log after activation succeeds.',
-  ],
+const FUNCTION_NAME = 'classGroup';
+const COLLECTIONS = {
+  classGroups: 'classGroups',
+  memberships: 'memberships',
+  notifications: 'notifications',
+  auditLogs: 'auditLogs',
 };
 
 function makeMeta(todo = []) {
@@ -60,78 +45,234 @@ function fail(message, code = 'BAD_REQUEST', details = {}) {
   };
 }
 
-const handlers = {
-  checkDuplicate: async (event) =>
-    ok(
-      {
-        action: 'checkDuplicate',
-        duplicates: [],
-        candidate: {
-          schoolId: event.schoolId || '',
-          regionId: event.regionId || '',
-          anchorType: event.anchorType || 'enrollment',
-          anchorYear: event.anchorYear || null,
-          classNumber: event.classNumber || null,
-        },
-      },
-      TODO_BY_ACTION.checkDuplicate,
-    ),
-  list: async (event) =>
-    ok(
-      {
-        action: 'list',
-        schoolId: event.schoolId || '',
-        items: [],
-      },
-      TODO_BY_ACTION.list,
-    ),
-  getById: async (event) =>
-    ok(
-      {
-        action: 'getById',
-        id: event.id || event.classId || '',
-        item: null,
-      },
-      TODO_BY_ACTION.getById,
-    ),
-  create: async (event) =>
-    ok(
-      {
-        action: 'create',
-        item: null,
-        duplicates: [],
-        acceptedPayload: {
-          schoolId: event.schoolId || '',
-          regionId: event.regionId || '',
-          anchorType: event.anchorType || 'enrollment',
-          anchorYear: event.anchorYear || null,
-          classNumber: event.classNumber || null,
-          memoryHintsText: event.memoryHintsText || '',
-        },
-      },
-      TODO_BY_ACTION.create,
-    ),
-  activate: async (event) =>
-    ok(
-      {
-        action: 'activate',
-        classId: event.classId || '',
-        item: null,
-      },
-      TODO_BY_ACTION.activate,
-    ),
-};
+function nowIso() {
+  return new Date().toISOString();
+}
 
-exports.main = async (event = {}) => {
-  const action = event.action || 'list';
-  const handler = handlers[action];
+function getDb() {
+  if (!cloud) {
+    throw new Error('wx-server-sdk not available');
+  }
+  return cloud.database();
+}
 
-  if (!handler) {
-    return fail('不支持的 classGroup action', 'BAD_REQUEST', {
-      action,
-      supportedActions: Object.keys(handlers),
-    });
+function getOpenId() {
+  if (!cloud) {
+    return '';
+  }
+  const context = cloud.getWXContext();
+  return context.OPENID || '';
+}
+
+function anchorLabel(anchorType, anchorYear, classNumber) {
+  const label = anchorType === 'graduation' ? '毕业' : '入学';
+  return `${anchorYear} 年${label} ${classNumber} 班`;
+}
+
+function parseMemoryHints(memoryHintsText) {
+  return String(memoryHintsText || '')
+    .split('\n')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function mapClassGroup(doc) {
+  if (!doc) {
+    return undefined;
+  }
+  return {
+    id: doc._id,
+    schoolId: doc.schoolId,
+    regionId: doc.regionId,
+    anchorType: doc.anchorType,
+    anchorYear: doc.anchorYear,
+    classNumber: doc.classNumber,
+    displayName: doc.displayName,
+    status: doc.status,
+    memoryHints: Array.isArray(doc.memoryHints) ? doc.memoryHints : [],
+    verifiedMemberCount: doc.verifiedMemberCount || 0,
+    founderIds: Array.isArray(doc.founderIds) ? doc.founderIds : [],
+    reviewerIds: Array.isArray(doc.reviewerIds) ? doc.reviewerIds : [],
+    createdBy: doc.createdBy || '',
+    createdAt: doc.createdAt || '',
+    reviewSlaDays: doc.reviewSlaDays || 7,
+  };
+}
+
+async function safeAdd(db, collectionName, data) {
+  try {
+    await db.collection(collectionName).add({ data });
+  } catch (error) {
+    console.warn(`${collectionName} add skipped`, error);
+  }
+}
+
+async function handleList(event) {
+  const db = getDb();
+  const schoolId = String(event.schoolId || '').trim();
+  if (!schoolId) {
+    return ok([]);
+  }
+  const result = await db.collection(COLLECTIONS.classGroups).where({ schoolId }).limit(100).get();
+  return ok((result.data || []).map(mapClassGroup));
+}
+
+async function handleGetById(event) {
+  const id = String(event.id || event.classId || '').trim();
+  if (!id) {
+    return fail('缺少班级 id', 'BAD_REQUEST');
+  }
+  try {
+    const db = getDb();
+    const result = await db.collection(COLLECTIONS.classGroups).doc(id).get();
+    return ok(mapClassGroup(result.data));
+  } catch (error) {
+    return fail('未找到班级', 'NOT_FOUND', { id });
+  }
+}
+
+async function handleCreate(event) {
+  const db = getDb();
+  const openid = getOpenId();
+  const schoolId = String(event.schoolId || '').trim();
+  const regionId = String(event.regionId || '').trim();
+  const anchorType = String(event.anchorType || 'enrollment').trim() || 'enrollment';
+  const anchorYear = Number(event.anchorYear);
+  const classNumber = Number(event.classNumber);
+  const memoryHints = parseMemoryHints(event.memoryHintsText);
+
+  if (!schoolId || !regionId) {
+    return fail('请先确认学校和地域', 'BAD_REQUEST');
+  }
+  if (!anchorYear || !classNumber) {
+    return fail('请填写有效的年份和班级号', 'BAD_REQUEST');
+  }
+  if (!memoryHints.length) {
+    return fail('请至少填写 1 条公开记忆线索', 'BAD_REQUEST');
   }
 
-  return handler(event);
+  const duplicateResult = await db
+    .collection(COLLECTIONS.classGroups)
+    .where({ schoolId, anchorType, anchorYear, classNumber })
+    .limit(10)
+    .get();
+  const duplicates = (duplicateResult.data || []).map(mapClassGroup);
+  if (duplicates.length) {
+    return ok({ item: undefined, duplicates }, ['Duplicate class candidates returned from cloud database.']);
+  }
+
+  const createdAt = nowIso();
+  const displayName = anchorLabel(anchorType, anchorYear, classNumber);
+  const founderId = openid || 'anonymous';
+  const addResult = await db.collection(COLLECTIONS.classGroups).add({
+    data: {
+      schoolId,
+      regionId,
+      anchorType,
+      anchorYear,
+      classNumber,
+      displayName,
+      status: 'pending_activation',
+      memoryHints,
+      verifiedMemberCount: 1,
+      founderIds: [founderId],
+      reviewerIds: [founderId],
+      createdBy: founderId,
+      createdAt,
+      updatedAt: createdAt,
+      reviewSlaDays: 7,
+    },
+  });
+
+  await db.collection(COLLECTIONS.memberships).add({
+    data: {
+      userId: founderId,
+      classId: addResult._id,
+      role: 'founder',
+      verifiedStatus: 'verified',
+      isActive: true,
+      joinedAt: createdAt,
+      verifiedAt: createdAt,
+      createdAt,
+      updatedAt: createdAt,
+    },
+  });
+
+  await safeAdd(db, COLLECTIONS.notifications, {
+    toUserId: founderId,
+    title: '班级已创建，等待激活',
+    content: `${displayName} 已创建成功，请继续邀请至少 1 位共同创始人确认。`,
+    category: 'activation',
+    read: false,
+    createdAt,
+  });
+  await safeAdd(db, COLLECTIONS.auditLogs, {
+    classId: addResult._id,
+    operatorId: founderId,
+    actionType: 'class_group_created',
+    targetId: addResult._id,
+    detail: `创建班级：${displayName}`,
+    createdAt,
+  });
+
+  return ok(
+    {
+      item: mapClassGroup({
+        _id: addResult._id,
+        schoolId,
+        regionId,
+        anchorType,
+        anchorYear,
+        classNumber,
+        displayName,
+        status: 'pending_activation',
+        memoryHints,
+        verifiedMemberCount: 1,
+        founderIds: [founderId],
+        reviewerIds: [founderId],
+        createdBy: founderId,
+        createdAt,
+        reviewSlaDays: 7,
+      }),
+      duplicates: [],
+    },
+    ['Activation transaction and second-founder confirmation still need full server-side hardening.'],
+  );
+}
+
+async function handleActivate(event) {
+  return ok(
+    {
+      action: 'activate',
+      classId: String(event.classId || '').trim(),
+      item: null,
+    },
+    ['Activation transaction is not implemented yet; current cloud mode still relies on mock behavior here.'],
+  );
+}
+
+exports.main = async (event = {}) => {
+  try {
+    const action = event.action || 'list';
+    if (action === 'list') {
+      return await handleList(event);
+    }
+    if (action === 'getById') {
+      return await handleGetById(event);
+    }
+    if (action === 'create') {
+      return await handleCreate(event);
+    }
+    if (action === 'activate') {
+      return await handleActivate(event);
+    }
+    return fail('不支持的 classGroup action', 'BAD_REQUEST', {
+      action,
+      supportedActions: ['list', 'getById', 'create', 'activate'],
+    });
+  } catch (error) {
+    return fail('classGroup 云函数执行失败', 'INTERNAL_ERROR', {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
 };
