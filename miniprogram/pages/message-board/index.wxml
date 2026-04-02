@@ -23,7 +23,9 @@
     <view class="section-title">留言列表</view>
     <view class="stack">
       <info-card wx:for="{{posts}}" wx:key="id" title="{{item.type === 'announcement' ? '公告' : '留言'}}" subtitle="{{item.content}}" extra="{{item.replyCount}} 回复">
-        <view class="tiny">{{item.createdAt}}</view>
+        <view class="tiny">{{item.createdAt}} · {{item.authorName}}</view>
+        <view wx:if="{{item.type === 'announcement'}}" class="pill board-pill">置顶</view>
+        <view wx:if="{{item.canDelete}}" class="button-secondary mini-delete" data-post-id="{{item.id}}" bindtap="handleDelete">删除</view>
       </info-card>
     </view>
   </view>

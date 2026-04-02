@@ -13,6 +13,20 @@
     </view>
   </info-card>
 
+  <info-card title="公告与近况" subtitle="公告优先置顶，普通留言只保留最近几条。">
+    <view wx:if="{{latestAnnouncement}}" class="stack">
+      <view class="pill">置顶公告</view>
+      <view>{{latestAnnouncement.content}}</view>
+      <view class="tiny">{{latestAnnouncement.createdAt}}</view>
+    </view>
+    <empty-state wx:else title="暂无公告" description="创始人 / 审核人可在留言板发布置顶公告。" />
+    <view class="divider"></view>
+    <view class="stack">
+      <view wx:for="{{latestPosts}}" wx:key="id" class="tiny">{{item.createdAt}} {{item.content}}</view>
+      <view wx:if="{{!latestPosts.length}}" class="tiny">暂无普通留言，班内协作会优先沉淀在这里。</view>
+    </view>
+  </info-card>
+
   <info-card title="内部入口">
     <view class="entry-list">
       <view class="entry-button" data-route="/pages/member-list/index" bindtap="handleNavigate">成员列表</view>

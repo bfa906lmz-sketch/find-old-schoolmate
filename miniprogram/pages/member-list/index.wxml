@@ -6,11 +6,12 @@
 
   <view class="stack">
     <info-card wx:for="{{members}}" wx:key="id" title="{{item.name}}" subtitle="{{item.intro}}" extra="{{item.role}}">
+      <view class="tiny">{{item.avatarText}}</view>
       <view class="row-between">
         <text class="tiny">联系方式</text>
         <text class="tiny">{{item.contactText}}</text>
       </view>
-      <view class="button-secondary button-block member-action" data-user-id="{{item.id}}" bindtap="handleContact">发起联系申请</view>
+      <view wx:if="{{item.canContact}}" class="button-secondary button-block member-action" data-user-id="{{item.id}}" bindtap="handleContact">发起联系申请</view>
     </info-card>
   </view>
 </view>

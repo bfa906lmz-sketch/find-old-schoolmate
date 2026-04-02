@@ -1,6 +1,6 @@
 import { ROUTES } from '../../constants/routes';
 import { appStore } from '../../stores/app-store';
-import { classService, governanceService, schoolService, userService } from '../../services/index';
+import { authService, classService, governanceService, joinRequestService, messageBoardService, schoolService, userService } from '../../services/index';
 
 Page({
   data: {
@@ -13,25 +13,40 @@ Page({
       '班级需长期维持至少两位有效审核人',
     ],
     auditLogs: [] as any[],
+    latestAnnouncement: undefined as any,
+    latestPosts: [] as any[],
   },
 
   async onShow() {
     const state = appStore.getState();
-    const [classGroup, school, members, audits] = await Promise.all([
+    const identity = await authService.getCurrentIdentity();
+    if (!identity.isClassMember) {
+      wx.showToast({ title: '请先从公开线索页进入', icon: 'none' });
+      wx.redirectTo({ url: ROUTES.classClue });
+      return;
+    }
+
+    const [classGroup, school, members, audits, queue, posts] = await Promise.all([
       classService.getById(state.selectedClassId),
       schoolService.getById(state.selectedSchoolId),
       userService.listClassMembers(state.selectedClassId),
       governanceService.listAuditLogs(state.selectedClassId),
+      joinRequestService.listByClass(state.selectedClassId),
+      messageBoardService.list(state.selectedClassId),
     ]);
+    const latestAnnouncement = posts.find((item) => item.type === 'announcement');
     this.setData({
       className: classGroup.displayName,
       schoolName: school.schoolName,
       stats: [
         { label: '已认证成员', value: members.length },
         { label: '创始人', value: classGroup.founderIds.length },
+        { label: '待审核申请', value: queue.items.filter((item) => item.status === 'pending').length },
         { label: '审核 SLA', value: `${classGroup.reviewSlaDays} 天` },
       ],
       auditLogs: audits.slice(0, 3),
+      latestAnnouncement,
+      latestPosts: posts.filter((item) => item.type === 'post').slice(0, 2),
     });
   },
 

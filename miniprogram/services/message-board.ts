@@ -7,4 +7,7 @@ export const messageBoardService = {
   create(payload: { classId: string; content: string; type: 'post' | 'announcement' }) {
     return runServiceCall((adapter) => adapter.messageBoard.create(payload));
   },
+  remove(postId: string) {
+    return runServiceCall((adapter) => adapter.messageBoard.remove(postId));
+  },
 };

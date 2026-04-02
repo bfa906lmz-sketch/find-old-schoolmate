@@ -1,5 +1,6 @@
+import { ROUTES } from '../../constants/routes';
 import { appStore } from '../../stores/app-store';
-import { messageBoardService, userService } from '../../services/index';
+import { authService, messageBoardService, userService } from '../../services/index';
 
 Page({
   data: {
@@ -12,13 +13,29 @@ Page({
 
   async onShow() {
     const state = appStore.getState();
-    const [posts, me] = await Promise.all([
+    const identity = await authService.getCurrentIdentity();
+    if (!identity.isClassMember) {
+      wx.showToast({ title: '仅已认证成员可进入', icon: 'none' });
+      wx.redirectTo({ url: ROUTES.classClue });
+      return;
+    }
+
+    const [posts] = await Promise.all([
       messageBoardService.list(state.selectedClassId),
-      userService.getCurrentUser(),
     ]);
+    const enrichedPosts = await Promise.all(
+      posts.map(async (item) => {
+        const author = await userService.getById(item.authorId);
+        return {
+          ...item,
+          authorName: author?.realName || '班级成员',
+          canDelete: item.authorId === state.currentUserId || identity.isFounder || identity.isReviewer,
+        };
+      }),
+    );
     this.setData({
-      posts,
-      canAnnounce: ['founder', 'reviewer'].includes(state.actingRole) && me.privacy.reviewerAvailable,
+      posts: enrichedPosts,
+      canAnnounce: identity.isFounder || identity.isReviewer,
     });
   },
 
@@ -44,5 +61,16 @@ Page({
     this.setData({ content: '', typeIndex: 0 });
     wx.showToast({ title: '留言已发布', icon: 'success' });
     this.onShow();
+  },
+
+  async handleDelete(event: any) {
+    const postId = event.currentTarget.dataset.postId;
+    try {
+      await messageBoardService.remove(postId);
+      wx.showToast({ title: '已删除', icon: 'success' });
+      this.onShow();
+    } catch (error: any) {
+      wx.showToast({ title: error?.message || '删除失败', icon: 'none' });
+    }
   },
 });
