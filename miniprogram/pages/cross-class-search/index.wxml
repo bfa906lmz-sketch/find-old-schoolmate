@@ -5,11 +5,12 @@
   </view>
 
   <view wx:if="{{!canUse}}">
-    <empty-state title="当前身份不可用" description="请先拥有一个明确班级身份，再发起跨班查找。" />
+    <empty-state title="当前身份不可用" description="{{usageHint}}" />
   </view>
 
   <view wx:else>
-    <info-card title="搜索条件" subtitle="当前学校：{{schoolName}}">
+    <info-card title="搜索条件" subtitle="当前学校：{{schoolName}} · 来源班级：{{sourceClassName}}">
+      <view class="tiny search-tip">{{usageHint}}</view>
       <view class="row gap-12">
         <input class="input search-input" placeholder="可输班级、年份或姓名片段" value="{{keyword}}" bindinput="handleInput" />
         <view class="button-secondary search-button" bindtap="handleSearch">搜索</view>

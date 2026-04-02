@@ -1,3 +1,12 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.gap-12 {
+  gap: 12rpx;
+}
+
 .contact-form {
   margin-top: 16rpx;
 }

@@ -1,6 +1,5 @@
 import { crossClassScopeOptions, reviewAvailabilityOptions } from '../../constants/options';
-import { appStore } from '../../stores/app-store';
-import { userService } from '../../services/index';
+import { authService, userService } from '../../services/index';
 import { privacySummary } from '../../utils/privacy';
 
 Page({
@@ -27,25 +26,25 @@ Page({
     });
   },
 
-  handleAvatarChange(event: any) {
-    appStore.updatePrivacySettings({ showAvatar: event.detail.value });
+  async handleAvatarChange(event: any) {
+    await authService.updatePrivacySettings({ showAvatar: event.detail.value });
     this.onShow();
   },
 
-  handleContactChange(event: any) {
-    appStore.updatePrivacySettings({ showContact: event.detail.value });
+  async handleContactChange(event: any) {
+    await authService.updatePrivacySettings({ showContact: event.detail.value });
     this.onShow();
   },
 
-  handleScopeChange(event: any) {
+  async handleScopeChange(event: any) {
     const index = Number(event.detail.value);
-    appStore.updatePrivacySettings({ crossClassScope: crossClassScopeOptions[index].value });
+    await authService.updatePrivacySettings({ crossClassScope: crossClassScopeOptions[index].value });
     this.onShow();
   },
 
-  handleReviewChange(event: any) {
+  async handleReviewChange(event: any) {
     const index = Number(event.detail.value);
-    appStore.updatePrivacySettings({ reviewerAvailable: reviewAvailabilityOptions[index].value });
+    await authService.updatePrivacySettings({ reviewerAvailable: reviewAvailabilityOptions[index].value });
     this.onShow();
   },
 });

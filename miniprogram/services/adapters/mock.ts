@@ -795,9 +795,48 @@ export const mockAdapter: ServiceAdapter = {
     },
     submit(payload: ContactSubmitRequest) {
       return asyncResult(() => {
+        const state = appStore.getState();
+        const currentUser = ensureCurrentUser();
+        const targetUser = users.find((item) => item.id === payload.toUserId);
+        const classGroup = classGroups.find((item) => item.id === payload.sourceClassId);
+        if (!targetUser) {
+          return fail('未找到目标用户', 'NOT_FOUND', undefined);
+        }
+        if (!classGroup) {
+          return fail('未找到来源班级', 'NOT_FOUND', undefined);
+        }
+        if (payload.toUserId === currentUser.id) {
+          return fail('不能给自己发起联系申请', 'BAD_REQUEST', undefined);
+        }
+        const identity = selectCurrentIdentity({
+          state,
+          user: currentUser,
+          classGroup,
+          memberships,
+        });
+        if (!identity.isClassMember) {
+          return fail('仅已认证成员可发起联系申请', 'FORBIDDEN', undefined);
+        }
+        if (payload.requestType === 'cross_class') {
+          const lead = crossClassLeads.find((item) => item.targetUserId === payload.toUserId);
+          if (!lead || !lead.acceptsCrossClass) {
+            return fail('目标用户当前未开放跨班联系', 'FORBIDDEN', undefined);
+          }
+        }
+        const duplicatePending = contactRequests.find(
+          (item) =>
+            item.fromUserId === currentUser.id &&
+            item.toUserId === payload.toUserId &&
+            item.sourceClassId === payload.sourceClassId &&
+            item.requestType === payload.requestType &&
+            item.status === 'pending',
+        );
+        if (duplicatePending) {
+          return fail('你已发送过待处理联系申请，请勿重复提交', 'BAD_REQUEST', duplicatePending);
+        }
         const item: ContactRequest = {
           id: makeId('contact'),
-          fromUserId: appStore.getState().currentUserId,
+          fromUserId: currentUser.id,
           toUserId: payload.toUserId,
           sourceClassId: payload.sourceClassId,
           relationDesc: payload.relationDesc,
@@ -806,9 +845,18 @@ export const mockAdapter: ServiceAdapter = {
           createdAt: new Date().toISOString(),
         };
         contactRequests.unshift(item);
+        auditLogs.unshift({
+          id: makeId('audit'),
+          classId: payload.sourceClassId,
+          operatorId: currentUser.id,
+          actionType: `contact_request_${payload.requestType}`,
+          targetId: item.id,
+          detail: `${currentUser.realName} 向 ${targetUser.realName} 发起${payload.requestType === 'cross_class' ? '跨班' : '本班'}联系申请`,
+          createdAt: item.createdAt,
+        });
         pushNotification({
           title: '联系申请已发送',
-          content: '联系申请已进入待处理队列，频控与冷却规则仍需以后端为准。',
+          content: `${currentUser.realName} 已向 ${targetUser.realName} 发起${payload.requestType === 'cross_class' ? '跨班' : '本班'}联系申请。`,
           category: 'contact',
           read: false,
         });

@@ -6,11 +6,20 @@
 
   <info-card title="联系说明" subtitle="优先走申请，不默认摊开联系方式。">
     <view class="tiny">申请类型：{{requestType === 'cross_class' ? '跨班申请' : '本班联系'}}</view>
+    <view class="tiny contact-form">当前身份：{{sourceIdentityText}}</view>
+    <view class="submitted-box">{{requestHint}}</view>
     <view class="form-item contact-form">
       <text class="form-label">关系说明 / 记忆线索</text>
       <textarea class="textarea" placeholder="例如：合唱队同学，想核对 2001 年活动照片" value="{{relationDesc}}" bindinput="handleInput"></textarea>
     </view>
-    <view class="button-primary button-block" bindtap="handleSubmit">提交联系申请</view>
+    <view class="{{canSubmit ? 'button-primary' : 'button-secondary'}} button-block" bindtap="handleSubmit">提交联系申请</view>
     <view wx:if="{{submitted}}" class="submitted-box">申请已进入消息队列。频控、防骚扰和冷却规则已在接口与文档中预留。</view>
+  </info-card>
+
+  <info-card title="下一步">
+    <view class="stack gap-12">
+      <view class="button-secondary button-block" bindtap="handleBackToSearch">返回上一页</view>
+      <view wx:if="{{requestType === 'cross_class'}}" class="button-secondary button-block" bindtap="handleOpenReachable">查看可联系旧识</view>
+    </view>
   </info-card>
 </view>
