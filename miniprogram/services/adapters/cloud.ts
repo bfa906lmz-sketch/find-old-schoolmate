@@ -50,28 +50,95 @@ export const cloudAdapter: ServiceAdapter = {
   source: 'cloud',
   auth: {
     async getSession() {
-      return withCloudMeta(await mockAdapter.auth.getSession());
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.auth, {
+        action: 'getSession',
+      });
+      if (cloudResult?.success) {
+        appStore.setAuthSession(cloudResult.data);
+      }
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.auth.getSession()),
+        meta: fallbackMeta(['Auth session is still reading mock data because the auth cloud function is unavailable.']),
+      };
     },
     async initializeProfile() {
-      return withCloudMeta(await mockAdapter.auth.initializeProfile());
+      const cloudResult = await callCloudFunction<{ user: any; session: any }>(CLOUD_FUNCTIONS.auth, {
+        action: 'initializeProfile',
+      });
+      if (cloudResult?.success) {
+        appStore.setCurrentUser(cloudResult.data.user.id);
+        appStore.setAuthSession(cloudResult.data.session);
+      }
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.auth.initializeProfile()),
+        meta: fallbackMeta(['Profile initialization fell back to mock because the auth cloud function is unavailable.']),
+      };
     },
     async loginWithWechat() {
-      return withCloudMeta(await mockAdapter.auth.loginWithWechat(), true, [
-        'Replace mock session mutation with wx.login + cloud auth handshake.',
-      ]);
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.auth, {
+        action: 'loginWithWechat',
+      });
+      if (cloudResult?.success) {
+        appStore.setAuthSession(cloudResult.data);
+      }
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.auth.loginWithWechat()),
+        meta: fallbackMeta(['WeChat login fell back to mock because the auth cloud function is unavailable.']),
+      };
     },
     async bindPhoneNumber() {
-      return withCloudMeta(await mockAdapter.auth.bindPhoneNumber(), true, [
-        'Replace placeholder bind with encrypted phoneNumber decryption on cloud.',
-      ]);
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.auth, {
+        action: 'bindPhoneNumber',
+      });
+      if (cloudResult?.success) {
+        appStore.setAuthSession(cloudResult.data);
+      }
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.auth.bindPhoneNumber()),
+        meta: fallbackMeta(['Phone binding fell back to mock because the auth cloud function is unavailable.']),
+      };
     },
     async getCurrentIdentity() {
-      return withCloudMeta(await mockAdapter.auth.getCurrentIdentity());
+      const state = appStore.getState();
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.auth, {
+        action: 'getCurrentIdentity',
+        actingRole: state.actingRole,
+        selectedClassId: state.selectedClassId,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.auth.getCurrentIdentity()),
+        meta: fallbackMeta(['Current identity is still reading mock data because the auth cloud function is unavailable.']),
+      };
     },
     async updatePrivacySettings(partial) {
-      return withCloudMeta(await mockAdapter.auth.updatePrivacySettings(partial), true, [
-        'Persist privacy settings into cloud database and audit config changes.',
-      ]);
+      const state = appStore.getState();
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.auth, {
+        action: 'updatePrivacySettings',
+        partial,
+        selectedClassId: state.selectedClassId,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.auth.updatePrivacySettings(partial)),
+        meta: fallbackMeta(['Privacy update fell back to mock because the auth cloud function is unavailable.']),
+      };
     },
   },
   region: {
@@ -84,13 +151,57 @@ export const cloudAdapter: ServiceAdapter = {
   },
   user: {
     async getCurrentUser() {
-      return withCloudMeta(await mockAdapter.user.getCurrentUser());
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.user, {
+        action: 'getCurrentUser',
+      });
+      if (cloudResult?.success) {
+        appStore.setCurrentUser(cloudResult.data.id);
+      }
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.user.getCurrentUser()),
+        meta: fallbackMeta(['Current user is still reading mock data because the user cloud function is unavailable.']),
+      };
     },
     async getById(userId) {
-      return withCloudMeta(await mockAdapter.user.getById(userId));
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.user, {
+        action: 'getById',
+        userId,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.user.getById(userId)),
+        meta: fallbackMeta(['User detail is still reading mock data because the user cloud function is unavailable.']),
+      };
     },
     async listClassMembers(classId) {
-      return withCloudMeta(await mockAdapter.user.listClassMembers(classId));
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.user, {
+        action: 'listClassMembers',
+        classId,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.user.listClassMembers(classId)),
+        meta: fallbackMeta(['Class member list is still reading mock data because the user cloud function is unavailable.']),
+      };
+    },
+    async listMockUsers() {
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.user, {
+        action: 'listMockUsers',
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.user.listMockUsers()),
+        meta: fallbackMeta(['User switcher list is still reading mock data because the user cloud function is unavailable.']),
+      };
     },
   },
   school: {

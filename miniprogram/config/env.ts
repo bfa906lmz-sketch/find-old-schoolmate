@@ -8,6 +8,8 @@ export const DATA_SOURCE_OPTIONS: Array<{ label: string; value: DataSourceMode; 
 ];
 
 export const CLOUD_FUNCTIONS = {
+  auth: 'auth',
+  user: 'user',
   school: 'school',
   schoolVerify: 'schoolVerify',
   classGroup: 'classGroup',

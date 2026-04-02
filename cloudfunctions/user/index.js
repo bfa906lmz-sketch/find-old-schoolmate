@@ -1,0 +1,245 @@
+'use strict';
+
+let cloud;
+try {
+  cloud = require('wx-server-sdk');
+  cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+} catch (error) {
+  cloud = null;
+}
+
+const FUNCTION_NAME = 'user';
+const COLLECTIONS = {
+  users: 'users',
+  memberships: 'memberships',
+};
+
+function makeMeta(todo = []) {
+  return {
+    requestId: `${FUNCTION_NAME}-${Date.now()}`,
+    source: 'cloud',
+    todo,
+  };
+}
+
+function ok(data, todo = []) {
+  return {
+    success: true,
+    data,
+    meta: makeMeta(todo),
+  };
+}
+
+function fail(message, code = 'BAD_REQUEST', details = {}) {
+  return {
+    success: false,
+    data: null,
+    error: {
+      code,
+      message,
+      details,
+    },
+    meta: makeMeta(),
+  };
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function getDb() {
+  if (!cloud) {
+    throw new Error('wx-server-sdk not available');
+  }
+  return cloud.database();
+}
+
+function getOpenId() {
+  if (!cloud) {
+    return '';
+  }
+  const context = cloud.getWXContext();
+  return context.OPENID || '';
+}
+
+function defaultPrivacy() {
+  return {
+    showAvatar: true,
+    showContact: false,
+    crossClassScope: 'closed',
+    reviewerAvailable: false,
+  };
+}
+
+function mapUser(doc) {
+  if (!doc) {
+    return undefined;
+  }
+  return {
+    id: doc._id,
+    realName: doc.realName || '微信用户',
+    nickname: doc.nickname || '微信用户',
+    avatar: doc.avatar || 'https://dummyimage.com/100x100/d9c5b2/5f4633&text=%E5%BE%AE',
+    wechatBound: !!doc.wechatBound,
+    phoneBound: !!doc.phoneBound,
+    profileInitialized: !!doc.profileInitialized,
+    intro: doc.intro || '待完善档案',
+    lastActiveAt: doc.lastActiveAt || '',
+    classIds: Array.isArray(doc.classIds) ? doc.classIds : [],
+    privacy: {
+      ...defaultPrivacy(),
+      ...(doc.privacy || {}),
+    },
+  };
+}
+
+function mapMembership(doc) {
+  if (!doc) {
+    return undefined;
+  }
+  return {
+    id: doc._id,
+    userId: doc.userId,
+    classId: doc.classId,
+    role: doc.role || 'member',
+    verifiedStatus: doc.verifiedStatus || 'pending',
+    joinedAt: doc.joinedAt || '',
+  };
+}
+
+async function loadClassIds(db, userId) {
+  const result = await db
+    .collection(COLLECTIONS.memberships)
+    .where({
+      userId,
+      verifiedStatus: 'verified',
+    })
+    .limit(100)
+    .get();
+  return Array.from(new Set((result.data || []).map((item) => item.classId).filter(Boolean)));
+}
+
+async function ensureUserDoc(db, userId) {
+  try {
+    const result = await db.collection(COLLECTIONS.users).doc(userId).get();
+    const classIds = await loadClassIds(db, userId);
+    await db.collection(COLLECTIONS.users).doc(userId).update({
+      data: {
+        classIds,
+        updatedAt: nowIso(),
+      },
+    });
+    return {
+      ...result.data,
+      _id: userId,
+      classIds,
+    };
+  } catch (error) {
+    const createdAt = nowIso();
+    const created = {
+      realName: '微信用户',
+      nickname: '微信用户',
+      avatar: 'https://dummyimage.com/100x100/d9c5b2/5f4633&text=%E5%BE%AE',
+      wechatBound: true,
+      phoneBound: false,
+      profileInitialized: false,
+      intro: '待完善档案',
+      lastActiveAt: createdAt,
+      classIds: [],
+      privacy: defaultPrivacy(),
+      createdAt,
+      updatedAt: createdAt,
+    };
+    await db.collection(COLLECTIONS.users).doc(userId).set({ data: created });
+    return {
+      _id: userId,
+      ...created,
+    };
+  }
+}
+
+async function handleGetCurrentUser() {
+  const db = getDb();
+  const openid = getOpenId();
+  if (!openid) {
+    return fail('缺少用户身份', 'UNAUTHORIZED');
+  }
+  return ok(mapUser(await ensureUserDoc(db, openid)));
+}
+
+async function handleGetById(event) {
+  const db = getDb();
+  const userId = String(event.userId || '').trim();
+  if (!userId) {
+    return ok(undefined);
+  }
+  try {
+    const result = await db.collection(COLLECTIONS.users).doc(userId).get();
+    return ok(mapUser({ ...result.data, _id: userId }));
+  } catch (error) {
+    return ok(undefined);
+  }
+}
+
+async function handleListClassMembers(event) {
+  const db = getDb();
+  const classId = String(event.classId || '').trim();
+  if (!classId) {
+    return ok([]);
+  }
+  const membershipResult = await db
+    .collection(COLLECTIONS.memberships)
+    .where({
+      classId,
+      verifiedStatus: 'verified',
+    })
+    .limit(100)
+    .get();
+  const memberships = membershipResult.data || [];
+  const items = await Promise.all(
+    memberships.map(async (membership) => {
+      try {
+        const userResult = await db.collection(COLLECTIONS.users).doc(membership.userId).get();
+        return {
+          membership: mapMembership(membership),
+          user: mapUser({ ...userResult.data, _id: membership.userId }),
+        };
+      } catch (error) {
+        return undefined;
+      }
+    }),
+  );
+  return ok(items.filter(Boolean));
+}
+
+async function handleListMockUsers() {
+  const db = getDb();
+  const result = await db.collection(COLLECTIONS.users).limit(100).get();
+  return ok((result.data || []).map((item) => mapUser(item)).filter(Boolean));
+}
+
+exports.main = async (event = {}) => {
+  try {
+    const action = event.action || 'getCurrentUser';
+    if (action === 'getCurrentUser') {
+      return await handleGetCurrentUser();
+    }
+    if (action === 'getById') {
+      return await handleGetById(event);
+    }
+    if (action === 'listClassMembers') {
+      return await handleListClassMembers(event);
+    }
+    if (action === 'listMockUsers') {
+      return await handleListMockUsers();
+    }
+    return fail('不支持的 user action', 'BAD_REQUEST', {
+      action,
+      supportedActions: ['getCurrentUser', 'getById', 'listClassMembers', 'listMockUsers'],
+    });
+  } catch (error) {
+    return fail('user 云函数执行失败', 'INTERNAL_ERROR', {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
