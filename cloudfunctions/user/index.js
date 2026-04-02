@@ -135,6 +135,18 @@ async function hasVerifiedMembership(db, userId, classId) {
   return Array.isArray(result.data) && result.data.length > 0;
 }
 
+async function hasSharedVerifiedClass(db, leftUserId, rightUserId) {
+  if (!leftUserId || !rightUserId) {
+    return false;
+  }
+  const [leftClassIds, rightClassIds] = await Promise.all([
+    loadClassIds(db, leftUserId),
+    loadClassIds(db, rightUserId),
+  ]);
+  const rightClassIdSet = new Set(rightClassIds);
+  return leftClassIds.some((classId) => rightClassIdSet.has(classId));
+}
+
 async function ensureUserDoc(db, userId) {
   try {
     const result = await db.collection(COLLECTIONS.users).doc(userId).get();
@@ -185,9 +197,19 @@ async function handleGetCurrentUser() {
 
 async function handleGetById(event) {
   const db = getDb();
+  const openid = getOpenId();
+  if (!openid) {
+    return fail('缺少用户身份', 'UNAUTHORIZED');
+  }
   const userId = String(event.userId || '').trim();
   if (!userId) {
     return ok(undefined);
+  }
+  if (openid !== userId) {
+    const canReadUser = await hasSharedVerifiedClass(db, openid, userId);
+    if (!canReadUser) {
+      return ok(undefined);
+    }
   }
   try {
     const result = await db.collection(COLLECTIONS.users).doc(userId).get();
