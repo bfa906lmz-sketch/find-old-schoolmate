@@ -875,16 +875,32 @@ export const mockAdapter: ServiceAdapter = {
     },
     submitFeedback(payload: GovernanceFeedbackRequest) {
       return asyncResult(() => {
+        const currentUser = ensureCurrentUser();
         const item = {
           id: makeId('feedback'),
           targetId: payload.targetId,
           feedbackType: payload.feedbackType,
-          reporterId: appStore.getState().currentUserId,
+          reporterId: currentUser.id,
           content: payload.content,
           status: 'pending',
           createdAt: new Date().toISOString(),
         };
         feedbacks.unshift(item);
+        auditLogs.unshift({
+          id: makeId('audit'),
+          classId: appStore.getState().selectedClassId,
+          operatorId: currentUser.id,
+          actionType: `governance_feedback_${payload.feedbackType}`,
+          targetId: item.id,
+          detail: `${currentUser.realName} 提交了治理反馈：${payload.content.slice(0, 32)}`,
+          createdAt: item.createdAt,
+        });
+        pushNotification({
+          title: '收到治理反馈',
+          content: `${currentUser.realName} 提交了${payload.feedbackType}反馈，等待官方复核。`,
+          category: 'system',
+          read: false,
+        });
         return ok(item);
       });
     },

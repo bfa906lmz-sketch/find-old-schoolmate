@@ -1,13 +1,13 @@
 import { appStore } from '../../stores/app-store';
-import { governanceService } from '../../services/index';
+import { governanceService, schoolService, classService } from '../../services/index';
 
 const feedbackOptions = [
-  { label: '学校重复 / 误建', value: 'school_duplicate' },
-  { label: '班级重复 / 误建', value: 'class_duplicate' },
-  { label: '学校名不准确', value: 'wrong_school_name' },
-  { label: '班级信息错误', value: 'wrong_class_info' },
-  { label: '其他误建问题', value: 'misbuilt_entry' },
-];
+  { label: '学校重复 / 误建', value: 'school_duplicate', targetType: 'school' },
+  { label: '班级重复 / 误建', value: 'class_duplicate', targetType: 'class' },
+  { label: '学校名不准确', value: 'wrong_school_name', targetType: 'school' },
+  { label: '班级信息错误', value: 'wrong_class_info', targetType: 'class' },
+  { label: '其他误建问题', value: 'misbuilt_entry', targetType: 'class' },
+] as const;
 
 Page({
   data: {
@@ -15,27 +15,61 @@ Page({
     feedbackIndex: 0,
     content: '',
     submitted: false,
+    targetTypeText: '',
+    targetName: '',
+    targetId: '',
+  },
+
+  async onShow() {
+    await this.syncTarget(this.data.feedbackIndex);
+  },
+
+  async syncTarget(feedbackIndex: number) {
+    const state = appStore.getState();
+    const option = feedbackOptions[feedbackIndex];
+    const [school, classGroup] = await Promise.all([
+      schoolService.getById(state.selectedSchoolId),
+      classService.getById(state.selectedClassId),
+    ]);
+    const targetId = option.targetType === 'school' ? state.selectedSchoolId : state.selectedClassId || state.selectedSchoolId;
+    const targetName = option.targetType === 'school'
+      ? school?.schoolName || '未选择学校'
+      : classGroup?.displayName || school?.schoolName || '未选择班级';
+    this.setData({
+      feedbackIndex,
+      targetTypeText: option.targetType === 'school' ? '学校词条' : '班级词条',
+      targetName,
+      targetId,
+    });
   },
 
   handleContentInput(event: any) {
     this.setData({ content: event.detail.value });
   },
 
-  handleTypeChange(event: any) {
-    this.setData({ feedbackIndex: Number(event.detail.value) });
+  async handleTypeChange(event: any) {
+    await this.syncTarget(Number(event.detail.value));
   },
 
   async handleSubmit() {
+    if (!this.data.targetId) {
+      wx.showToast({ title: '当前缺少反馈对象', icon: 'none' });
+      return;
+    }
     if (!this.data.content.trim()) {
       wx.showToast({ title: '请填写反馈说明', icon: 'none' });
       return;
     }
-    await governanceService.submitFeedback({
-      targetId: appStore.getState().selectedClassId,
-      feedbackType: feedbackOptions[this.data.feedbackIndex].value as any,
-      content: this.data.content.trim(),
-    });
-    this.setData({ submitted: true, content: '' });
-    wx.showToast({ title: '反馈已提交', icon: 'success' });
+    try {
+      await governanceService.submitFeedback({
+        targetId: this.data.targetId,
+        feedbackType: feedbackOptions[this.data.feedbackIndex].value as any,
+        content: this.data.content.trim(),
+      });
+      this.setData({ submitted: true, content: '' });
+      wx.showToast({ title: '反馈已提交', icon: 'success' });
+    } catch (error: any) {
+      wx.showToast({ title: error?.message || '提交失败', icon: 'none' });
+    }
   },
 });

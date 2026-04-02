@@ -11,6 +11,7 @@
         <view class="picker-value">{{feedbackOptions[feedbackIndex]}}</view>
       </picker>
     </view>
+    <view class="submitted-box">当前反馈对象：{{targetTypeText}} · {{targetName}}</view>
     <view class="form-item">
       <text class="form-label">说明</text>
       <textarea class="textarea" placeholder="补充误建原因、重复对象、建议说明等" value="{{content}}" bindinput="handleContentInput"></textarea>
