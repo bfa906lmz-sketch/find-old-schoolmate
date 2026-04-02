@@ -11,6 +11,7 @@ export const CLOUD_FUNCTIONS = {
   school: 'school',
   schoolVerify: 'schoolVerify',
   classGroup: 'classGroup',
+  founderInvite: 'founderInvite',
   joinRequest: 'joinRequest',
   notification: 'notification',
   governance: 'governance',

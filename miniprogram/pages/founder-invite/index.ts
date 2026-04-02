@@ -75,7 +75,7 @@ Page({
   async handleAccept(event: any) {
     const inviteId = event.currentTarget.dataset.inviteId;
     await founderInviteService.accept(inviteId);
-    wx.showToast({ title: '已模拟确认，班级状态已更新', icon: 'success' });
+    wx.showToast({ title: '已确认，班级状态已更新', icon: 'success' });
     await this.onShow();
   },
 

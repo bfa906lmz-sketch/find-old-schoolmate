@@ -195,13 +195,46 @@ export const cloudAdapter: ServiceAdapter = {
   },
   founderInvite: {
     async listByClass(classId) {
-      return withCloudMeta(await mockAdapter.founderInvite.listByClass(classId));
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.founderInvite, {
+        action: 'list',
+        classId,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.founderInvite.listByClass(classId)),
+        meta: fallbackMeta(['Founder invite list is still reading mock data because the founderInvite cloud function is unavailable.']),
+      };
     },
     async create(payload) {
-      return withCloudMeta(await mockAdapter.founderInvite.create(payload));
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.founderInvite, {
+        action: 'create',
+        ...payload,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.founderInvite.create(payload)),
+        meta: fallbackMeta(['Founder invite create fell back to mock because the founderInvite cloud function is unavailable.']),
+      };
     },
     async accept(inviteId) {
-      return withCloudMeta(await mockAdapter.founderInvite.accept(inviteId));
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.founderInvite, {
+        action: 'accept',
+        inviteId,
+      });
+      if (cloudResult?.success) {
+        appStore.setRole('founder');
+      }
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.founderInvite.accept(inviteId)),
+        meta: fallbackMeta(['Founder invite accept fell back to mock because the founderInvite cloud function is unavailable.']),
+      };
     },
   },
   joinRequest: {
