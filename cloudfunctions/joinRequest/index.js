@@ -65,6 +65,10 @@ function getOpenId() {
   return context.OPENID || '';
 }
 
+function uniqStrings(list) {
+  return Array.from(new Set((Array.isArray(list) ? list : []).filter(Boolean).map((item) => String(item))));
+}
+
 function mapJoinRequest(doc) {
   if (!doc) {
     return undefined;
@@ -90,6 +94,44 @@ async function safeAdd(db, collectionName, data) {
   } catch (error) {
     console.warn(`${collectionName} add skipped`, error);
   }
+}
+
+async function ensureMembership(db, params) {
+  const { classId, userId, role, createdAt } = params;
+  const result = await db
+    .collection(COLLECTIONS.memberships)
+    .where({ classId, userId })
+    .limit(1)
+    .get();
+
+  if (result.data && result.data.length) {
+    const existing = result.data[0];
+    await db.collection(COLLECTIONS.memberships).doc(existing._id).update({
+      data: {
+        role: existing.role || role,
+        verifiedStatus: 'verified',
+        isActive: true,
+        verifiedAt: createdAt,
+        updatedAt: createdAt,
+      },
+    });
+    return existing._id;
+  }
+
+  const addResult = await db.collection(COLLECTIONS.memberships).add({
+    data: {
+      userId,
+      classId,
+      role,
+      verifiedStatus: 'verified',
+      isActive: true,
+      joinedAt: createdAt,
+      verifiedAt: createdAt,
+      createdAt,
+      updatedAt: createdAt,
+    },
+  });
+  return addResult._id;
 }
 
 async function handleList(event) {
@@ -229,18 +271,160 @@ async function handleSubmit(event) {
       createdAt,
       auditTrail,
     }),
-    ['Review transaction, duplicate reviewer checks, and cooldown policies still need full server-side hardening.'],
+    ['Reminder rate limiting and cooldown expiry can be hardened in a later step.'],
   );
 }
 
 async function handleReview(event) {
-  return ok(
-    {
-      requestId: String(event.requestId || '').trim(),
-      decision: String(event.decision || 'approve').trim() || 'approve',
-      item: null,
+  const db = getDb();
+  const requestId = String(event.requestId || '').trim();
+  const decision = String(event.decision || 'approve').trim() || 'approve';
+  const reviewerId = getOpenId() || 'anonymous';
+
+  if (!requestId) {
+    return fail('缺少申请 id', 'BAD_REQUEST');
+  }
+  if (!['approve', 'reject'].includes(decision)) {
+    return fail('不支持的审核动作', 'BAD_REQUEST', { decision });
+  }
+
+  let requestDoc;
+  try {
+    const requestResult = await db.collection(COLLECTIONS.joinRequests).doc(requestId).get();
+    requestDoc = requestResult.data;
+  } catch (error) {
+    return fail('未找到审核申请', 'NOT_FOUND', { requestId });
+  }
+
+  let classGroup;
+  try {
+    const classResult = await db.collection(COLLECTIONS.classGroups).doc(requestDoc.classId).get();
+    classGroup = classResult.data;
+  } catch (error) {
+    return fail('未找到班级', 'NOT_FOUND', { classId: requestDoc.classId });
+  }
+
+  if (classGroup.status !== 'active') {
+    return fail('班级尚未激活，暂不可处理入班申请', 'BAD_REQUEST', { classId: requestDoc.classId });
+  }
+
+  const classReviewerIds = uniqStrings(classGroup.reviewerIds || []);
+  if (!classReviewerIds.includes(reviewerId)) {
+    return fail('当前身份不满足有效审核条件', 'FORBIDDEN', {
+      classId: requestDoc.classId,
+      reviewerId,
+    });
+  }
+
+  if (requestDoc.status !== 'pending') {
+    return fail('当前申请已处理完成，无需重复审核', 'BAD_REQUEST', mapJoinRequest(requestDoc));
+  }
+
+  const existingReviewerIds = uniqStrings(requestDoc.reviewerIds || []);
+  if (existingReviewerIds.includes(reviewerId)) {
+    return fail('你已经处理过这条申请，需等待其他有效审核人继续', 'BAD_REQUEST', mapJoinRequest(requestDoc));
+  }
+
+  const updatedAt = nowIso();
+  const auditTrail = Array.isArray(requestDoc.auditTrail) ? [...requestDoc.auditTrail] : [];
+  let nextStatus = requestDoc.status || 'pending';
+  let nextReviewerIds = existingReviewerIds;
+  let nextApprovalCount = Number(requestDoc.approvalCount) || 0;
+  let auditDetail = '';
+
+  if (decision === 'approve') {
+    nextReviewerIds = uniqStrings([...existingReviewerIds, reviewerId]);
+    nextApprovalCount = nextReviewerIds.length;
+    auditTrail.unshift(`审核人 ${reviewerId} 于 ${updatedAt} 执行通过`);
+
+    if (nextApprovalCount >= 2) {
+      nextStatus = 'approved';
+      auditTrail.unshift('当前已获 2 / 2 位有效审核人同意');
+
+      await ensureMembership(db, {
+        classId: requestDoc.classId,
+        userId: requestDoc.applicantId,
+        role: 'member',
+        createdAt: updatedAt,
+      });
+
+      const membershipCountResult = await db
+        .collection(COLLECTIONS.memberships)
+        .where({
+          classId: requestDoc.classId,
+          verifiedStatus: 'verified',
+        })
+        .get();
+      const verifiedMemberCount = (membershipCountResult.data || []).length;
+
+      await db.collection(COLLECTIONS.classGroups).doc(requestDoc.classId).update({
+        data: {
+          verifiedMemberCount,
+          updatedAt,
+        },
+      });
+
+      await safeAdd(db, COLLECTIONS.notifications, {
+        toUserId: requestDoc.applicantId,
+        title: '入班申请已通过',
+        content: `${classGroup.displayName || '目标班级'} 的申请已达到 2 位有效审核人同意。`,
+        category: 'review',
+        read: false,
+        createdAt: updatedAt,
+      });
+
+      auditDetail = `申请当前审核进度 ${nextApprovalCount} / 2，并已完成入班`;
+    } else {
+      nextStatus = 'pending';
+      auditTrail.unshift(`当前已获 ${nextApprovalCount} / 2 位有效审核人同意`);
+      auditDetail = `申请当前审核进度 ${nextApprovalCount} / 2`;
+    }
+  } else {
+    nextStatus = 'rejected';
+    nextApprovalCount = existingReviewerIds.length;
+    auditTrail.unshift(`审核人 ${reviewerId} 于 ${updatedAt} 执行驳回，待进入冷却期`);
+
+    await safeAdd(db, COLLECTIONS.notifications, {
+      toUserId: requestDoc.applicantId,
+      title: '入班申请未通过',
+      content: `${classGroup.displayName || '目标班级'} 的申请被驳回，后续可在冷却期结束后重试。`,
+      category: 'review',
+      read: false,
+      createdAt: updatedAt,
+    });
+
+    auditDetail = '申请被驳回，后续应进入冷却与风控复核';
+  }
+
+  await db.collection(COLLECTIONS.joinRequests).doc(requestId).update({
+    data: {
+      status: nextStatus,
+      approvalCount: nextApprovalCount,
+      reviewerIds: nextReviewerIds,
+      auditTrail,
+      updatedAt,
     },
-    ['Review flow is not implemented yet; current cloud mode still relies on mock behavior here.'],
+  });
+
+  await safeAdd(db, COLLECTIONS.auditLogs, {
+    classId: requestDoc.classId,
+    operatorId: reviewerId,
+    actionType: `join_request_${decision}`,
+    targetId: requestId,
+    detail: auditDetail,
+    createdAt: updatedAt,
+  });
+
+  return ok(
+    mapJoinRequest({
+      ...requestDoc,
+      _id: requestId,
+      status: nextStatus,
+      approvalCount: nextApprovalCount,
+      reviewerIds: nextReviewerIds,
+      auditTrail,
+      updatedAt,
+    }),
   );
 }
 

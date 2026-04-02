@@ -76,6 +76,10 @@ function parseMemoryHints(memoryHintsText) {
     .filter(Boolean);
 }
 
+function uniqStrings(list) {
+  return Array.from(new Set((Array.isArray(list) ? list : []).filter(Boolean).map((item) => String(item))));
+}
+
 function mapClassGroup(doc) {
   if (!doc) {
     return undefined;
@@ -105,6 +109,44 @@ async function safeAdd(db, collectionName, data) {
   } catch (error) {
     console.warn(`${collectionName} add skipped`, error);
   }
+}
+
+async function ensureMembership(db, params) {
+  const { classId, userId, role, createdAt } = params;
+  const result = await db
+    .collection(COLLECTIONS.memberships)
+    .where({ classId, userId })
+    .limit(1)
+    .get();
+
+  if (result.data && result.data.length) {
+    const existing = result.data[0];
+    await db.collection(COLLECTIONS.memberships).doc(existing._id).update({
+      data: {
+        role: existing.role === 'founder' ? 'founder' : role,
+        verifiedStatus: 'verified',
+        isActive: true,
+        verifiedAt: createdAt,
+        updatedAt: createdAt,
+      },
+    });
+    return existing._id;
+  }
+
+  const addResult = await db.collection(COLLECTIONS.memberships).add({
+    data: {
+      userId,
+      classId,
+      role,
+      verifiedStatus: 'verified',
+      isActive: true,
+      joinedAt: createdAt,
+      verifiedAt: createdAt,
+      createdAt,
+      updatedAt: createdAt,
+    },
+  });
+  return addResult._id;
 }
 
 async function handleList(event) {
@@ -241,13 +283,87 @@ async function handleCreate(event) {
 }
 
 async function handleActivate(event) {
-  return ok(
-    {
-      action: 'activate',
-      classId: String(event.classId || '').trim(),
-      item: null,
+  const db = getDb();
+  const classId = String(event.classId || '').trim();
+  const activatorId = String(event.secondFounderId || '').trim() || getOpenId() || 'anonymous';
+
+  if (!classId) {
+    return fail('缺少班级 id', 'BAD_REQUEST');
+  }
+
+  let classDoc;
+  try {
+    const result = await db.collection(COLLECTIONS.classGroups).doc(classId).get();
+    classDoc = result.data;
+  } catch (error) {
+    return fail('未找到班级', 'NOT_FOUND', { classId });
+  }
+
+  if (classDoc.status === 'active') {
+    return ok(mapClassGroup(classDoc), ['Class already active; activation call was treated as idempotent.']);
+  }
+
+  const founderIds = uniqStrings([...(classDoc.founderIds || []), activatorId]);
+  if (founderIds.length < 2) {
+    return fail('班级仍缺少第二位共同创始人确认', 'PRECONDITION_FAILED', {
+      classId,
+      founderCount: founderIds.length,
+    });
+  }
+
+  const reviewerIds = uniqStrings([...(classDoc.reviewerIds || []), activatorId]);
+  const updatedAt = nowIso();
+  const verifiedMemberCount = Math.max(Number(classDoc.verifiedMemberCount) || 0, founderIds.length, 2);
+
+  await db.collection(COLLECTIONS.classGroups).doc(classId).update({
+    data: {
+      status: 'active',
+      founderIds,
+      reviewerIds,
+      verifiedMemberCount,
+      updatedAt,
     },
-    ['Activation transaction is not implemented yet; current cloud mode still relies on mock behavior here.'],
+  });
+
+  await ensureMembership(db, {
+    classId,
+    userId: activatorId,
+    role: 'reviewer',
+    createdAt: updatedAt,
+  });
+
+  await Promise.all(
+    founderIds.map((founderId) =>
+      safeAdd(db, COLLECTIONS.notifications, {
+        toUserId: founderId,
+        title: '班级已激活',
+        content: `${classDoc.displayName} 已满足双创始人确认，可开放正式入班审核。`,
+        category: 'activation',
+        read: false,
+        createdAt: updatedAt,
+      }),
+    ),
+  );
+
+  await safeAdd(db, COLLECTIONS.auditLogs, {
+    classId,
+    operatorId: activatorId,
+    actionType: 'class_group_activated',
+    targetId: classId,
+    detail: `${classDoc.displayName} 已由第 ${founderIds.length} 位共同创始人确认并激活`,
+    createdAt: updatedAt,
+  });
+
+  return ok(
+    mapClassGroup({
+      ...classDoc,
+      _id: classId,
+      status: 'active',
+      founderIds,
+      reviewerIds,
+      verifiedMemberCount,
+      updatedAt,
+    }),
   );
 }
 

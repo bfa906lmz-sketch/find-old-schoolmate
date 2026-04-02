@@ -180,13 +180,17 @@ export const cloudAdapter: ServiceAdapter = {
       };
     },
     async activate(classId) {
-      await callCloudFunction(CLOUD_FUNCTIONS.classGroup, {
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.classGroup, {
         action: 'activate',
         classId,
       });
-      return withCloudMeta(await mockAdapter.classGroup.activate(classId), false, [
-        'Activation transaction still runs locally in mock cache for stage 2.',
-      ]);
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.classGroup.activate(classId)),
+        meta: fallbackMeta(['Class activate fell back to mock because the classGroup cloud function is unavailable.']),
+      };
     },
   },
   founderInvite: {
@@ -231,14 +235,31 @@ export const cloudAdapter: ServiceAdapter = {
       };
     },
     async review(requestId: string, decision: ReviewDecision) {
-      await callCloudFunction(CLOUD_FUNCTIONS.joinRequest, {
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.joinRequest, {
         action: 'review',
         requestId,
         decision,
       });
-      return withCloudMeta(await mockAdapter.joinRequest.review(requestId, decision), false, [
-        'Dual-review state still persists locally after cloud placeholder call.',
-      ]);
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.joinRequest.review(requestId, decision)),
+        meta: fallbackMeta(['Join request review fell back to mock because the joinRequest cloud function is unavailable.']),
+      };
+    },
+    async remind(classId: string) {
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.joinRequest, {
+        action: 'remind',
+        classId,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.joinRequest.remind(classId)),
+        meta: fallbackMeta(['Join request reminder fell back to mock because the joinRequest cloud function is unavailable.']),
+      };
     },
   },
   messageBoard: {
@@ -280,12 +301,31 @@ export const cloudAdapter: ServiceAdapter = {
   },
   notification: {
     async list() {
-      return withCloudMeta(await mockAdapter.notification.list());
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.notification, {
+        action: 'list',
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.notification.list()),
+        meta: fallbackMeta(['Notification list is still reading mock data because the notification cloud function is unavailable.']),
+      };
     },
   },
   governance: {
     async listAuditLogs(classId) {
-      return withCloudMeta(await mockAdapter.governance.listAuditLogs(classId));
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.governance, {
+        action: 'listAuditLogs',
+        classId,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.governance.listAuditLogs(classId)),
+        meta: fallbackMeta(['Audit log list is still reading mock data because the governance cloud function is unavailable.']),
+      };
     },
     async submitFeedback(payload) {
       return withCloudMeta(await mockAdapter.governance.submitFeedback(payload));

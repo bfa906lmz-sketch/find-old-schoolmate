@@ -12,6 +12,8 @@ export const CLOUD_FUNCTIONS = {
   schoolVerify: 'schoolVerify',
   classGroup: 'classGroup',
   joinRequest: 'joinRequest',
+  notification: 'notification',
+  governance: 'governance',
   crossClassSearch: 'crossClassSearch',
 } as const;
 
