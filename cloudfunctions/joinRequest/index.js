@@ -220,6 +220,7 @@ async function handleList(event) {
     rules: [
       '仅创始人 / 审核人且审核职责开启时可处理。',
       '达到 2 位有效审核人后才会真正入班。',
+      '有效审核人不足 2 位时，应优先恢复职责或补位 1 位审核人。',
       '拒绝与冷却需服务端继续落地。',
     ],
   });
@@ -248,6 +249,10 @@ async function handleSubmit(event) {
     classGroup = classResult.data;
   } catch (error) {
     return fail('未找到班级', 'NOT_FOUND', { classId });
+  }
+
+  if (classGroup.status !== 'active') {
+    return fail('班级尚未激活，暂不能提交入班申请', 'BAD_REQUEST', { classId });
   }
 
   const membershipResult = await db

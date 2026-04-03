@@ -14,6 +14,7 @@ const COLLECTIONS = {
   memberships: 'memberships',
   notifications: 'notifications',
   auditLogs: 'auditLogs',
+  users: 'users',
 };
 
 function makeMeta(todo = []) {
@@ -367,6 +368,103 @@ async function handleActivate(event) {
   );
 }
 
+async function handlePromoteReviewer(event) {
+  const db = getDb();
+  const classId = String(event.classId || '').trim();
+  const userId = String(event.userId || '').trim();
+  const operatorId = getOpenId() || 'anonymous';
+  if (!classId || !userId) {
+    return fail('缺少班级或成员信息', 'BAD_REQUEST');
+  }
+
+  let classDoc;
+  try {
+    const result = await db.collection(COLLECTIONS.classGroups).doc(classId).get();
+    classDoc = result.data;
+  } catch (error) {
+    return fail('未找到班级', 'NOT_FOUND', { classId });
+  }
+
+  const operatorMembership = await db
+    .collection(COLLECTIONS.memberships)
+    .where({ classId, userId: operatorId, verifiedStatus: 'verified' })
+    .limit(1)
+    .get();
+  const operatorRole = operatorMembership.data && operatorMembership.data.length ? operatorMembership.data[0].role : '';
+  const canManage = ['founder', 'reviewer'].includes(operatorRole);
+  if (!canManage) {
+    return fail('当前身份不可执行审核人补位', 'FORBIDDEN', { classId, operatorId });
+  }
+
+  const candidateMembership = await db
+    .collection(COLLECTIONS.memberships)
+    .where({ classId, userId, verifiedStatus: 'verified' })
+    .limit(1)
+    .get();
+  if (!candidateMembership.data || !candidateMembership.data.length) {
+    return fail('仅已认证成员可补位为审核人', 'BAD_REQUEST', { classId, userId });
+  }
+  if ((classDoc.reviewerIds || []).includes(userId)) {
+    return fail('该成员已在审核人列表中', 'BAD_REQUEST', { classId, userId });
+  }
+
+  const reviewerIds = uniqStrings([...(classDoc.reviewerIds || []), userId]);
+  const updatedAt = nowIso();
+  await db.collection(COLLECTIONS.classGroups).doc(classId).update({
+    data: {
+      reviewerIds,
+      updatedAt,
+    },
+  });
+  await ensureMembership(db, {
+    classId,
+    userId,
+    role: 'reviewer',
+    createdAt: updatedAt,
+  });
+  try {
+    const userResult = await db.collection(COLLECTIONS.users).doc(userId).get();
+    const userDoc = userResult.data || {};
+    await db.collection(COLLECTIONS.users).doc(userId).update({
+      data: {
+        privacy: {
+          ...(userDoc.privacy || {}),
+          reviewerAvailable: true,
+        },
+        updatedAt,
+      },
+    });
+  } catch (error) {
+    console.warn('user reviewerAvailable update skipped', error);
+  }
+  await safeAdd(db, COLLECTIONS.auditLogs, {
+    classId,
+    operatorId,
+    actionType: 'reviewer_backfill',
+    targetId: userId,
+    detail: `${operatorId} 已将 ${userId} 补位为审核人`,
+    createdAt: updatedAt,
+  });
+  await safeAdd(db, COLLECTIONS.notifications, {
+    toUserId: userId,
+    title: '你已被补位为审核人',
+    content: `${classDoc.displayName} 已将你补位为审核人，请关注待处理申请。`,
+    category: 'review',
+    read: false,
+    createdAt: updatedAt,
+  });
+
+  return ok(
+    mapClassGroup({
+      ...classDoc,
+      _id: classId,
+      reviewerIds,
+      updatedAt,
+    }),
+    ['Reviewer backfill still needs stricter server-side approval workflow if product rules change.'],
+  );
+}
+
 exports.main = async (event = {}) => {
   try {
     const action = event.action || 'list';
@@ -382,9 +480,12 @@ exports.main = async (event = {}) => {
     if (action === 'activate') {
       return await handleActivate(event);
     }
+    if (action === 'promoteReviewer') {
+      return await handlePromoteReviewer(event);
+    }
     return fail('不支持的 classGroup action', 'BAD_REQUEST', {
       action,
-      supportedActions: ['list', 'getById', 'create', 'activate'],
+      supportedActions: ['list', 'getById', 'create', 'activate', 'promoteReviewer'],
     });
   } catch (error) {
     return fail('classGroup 云函数执行失败', 'INTERNAL_ERROR', {

@@ -431,31 +431,62 @@ export const cloudAdapter: ServiceAdapter = {
   },
   crossClass: {
     async search(keyword, schoolId) {
-      await callCloudFunction(CLOUD_FUNCTIONS.crossClassSearch, {
+      const state = appStore.getState();
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.crossClassSearch, {
         action: 'search',
         keyword,
         schoolId,
+        sourceClassId: state.selectedClassId,
       });
-      return withCloudMeta(await mockAdapter.crossClass.search(keyword, schoolId), false, [
-        'Search result cards still come from local mock cache after cloud placeholder.',
-      ]);
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.crossClass.search(keyword, schoolId)),
+        meta: fallbackMeta(['Cross-class search fell back to mock because the crossClassSearch cloud function is unavailable.']),
+      };
     },
     async listReachable() {
-      return withCloudMeta(await mockAdapter.crossClass.listReachable());
+      const state = appStore.getState();
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.crossClassSearch, {
+        action: 'listReachable',
+        schoolId: state.selectedSchoolId,
+        sourceClassId: state.selectedClassId,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.crossClass.listReachable()),
+        meta: fallbackMeta(['Reachable alumni list fell back to mock because the crossClassSearch cloud function is unavailable.']),
+      };
     },
   },
   contact: {
     async list() {
-      return withCloudMeta(await mockAdapter.contact.list());
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.crossClassSearch, {
+        action: 'listContacts',
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.contact.list()),
+        meta: fallbackMeta(['Contact request list fell back to mock because the crossClassSearch cloud function is unavailable.']),
+      };
     },
     async submit(payload) {
-      await callCloudFunction(CLOUD_FUNCTIONS.crossClassSearch, {
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.crossClassSearch, {
         action: 'submitContactRequest',
         ...payload,
       });
-      return withCloudMeta(await mockAdapter.contact.submit(payload), false, [
-        'Contact request currently lands in local mock queue after cloud placeholder.',
-      ]);
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.contact.submit(payload)),
+        meta: fallbackMeta(['Contact request submit fell back to mock because the crossClassSearch cloud function is unavailable.']),
+      };
     },
   },
   notification: {
