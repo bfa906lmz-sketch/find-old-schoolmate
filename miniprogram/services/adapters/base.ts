@@ -30,7 +30,12 @@ export interface ServiceAdapter {
   readonly source: AppState['dataSource'];
   auth: {
     getSession(): Promise<ApiResult<AuthSession>>;
-    initializeProfile(): Promise<ApiResult<{ user: User; session: AuthSession }>>;
+    initializeProfile(payload?: {
+      realName?: string;
+      nickname?: string;
+      avatar?: string;
+      intro?: string;
+    }): Promise<ApiResult<{ user: User; session: AuthSession }>>;
     loginWithWechat(): Promise<ApiResult<AuthSession>>;
     bindPhoneNumber(phoneNumber?: string): Promise<ApiResult<AuthSession>>;
     getCurrentIdentity(): Promise<ApiResult<UserIdentity>>;

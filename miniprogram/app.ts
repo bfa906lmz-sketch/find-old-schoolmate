@@ -7,9 +7,6 @@ async function bootstrapAuth() {
     return;
   }
   await userService.getCurrentUser();
-  if (session.phoneBound && !session.initialized) {
-    await authService.initializeProfile();
-  }
 }
 
 App({

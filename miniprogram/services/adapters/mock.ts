@@ -362,20 +362,18 @@ export const mockAdapter: ServiceAdapter = {
     getSession() {
       return asyncResult(() => ok(syncSession(getCurrentUserRecord())));
     },
-    initializeProfile() {
+    initializeProfile(payload) {
       return asyncResult(() => {
         const user = ensureCurrentUser();
+        if (!user.phoneBound) {
+          return fail('请先完成手机号绑定，再初始化档案', 'BAD_REQUEST', undefined);
+        }
         user.profileInitialized = true;
         user.lastActiveAt = new Date().toISOString();
-        if (!user.nickname) {
-          user.nickname = '微信用户';
-        }
-        if (!user.realName) {
-          user.realName = '待完善姓名';
-        }
-        if (!user.intro) {
-          user.intro = '档案已初始化，待补充更多线索。';
-        }
+        user.nickname = String(payload?.nickname || '').trim() || user.nickname || '微信用户';
+        user.realName = String(payload?.realName || '').trim() || user.realName || '待完善姓名';
+        user.intro = String(payload?.intro || '').trim() || user.intro || '档案已初始化，待补充更多线索。';
+        user.avatar = String(payload?.avatar || '').trim() || user.avatar;
         const session = syncSession(user);
         return ok({ user, session });
       });

@@ -79,9 +79,10 @@ export const cloudAdapter: ServiceAdapter = {
         'Deploy cloudfunctions/auth before running P0-1 auth flow in cloud mode.',
       ]);
     },
-    async initializeProfile() {
+    async initializeProfile(payload) {
       const cloudResult = await callCloudFunction<{ user: any; session: any }>(CLOUD_FUNCTIONS.auth, {
         action: 'initializeProfile',
+        ...(payload || {}),
       });
       if (cloudResult?.success) {
         appStore.setCurrentUser(cloudResult.data.user.id);

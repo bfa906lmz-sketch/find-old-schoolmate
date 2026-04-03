@@ -5,8 +5,8 @@ export const authService = {
   getSession() {
     return runServiceCall((adapter) => adapter.auth.getSession());
   },
-  initializeProfile() {
-    return runServiceCall((adapter) => adapter.auth.initializeProfile());
+  initializeProfile(payload?: { realName?: string; nickname?: string; avatar?: string; intro?: string }) {
+    return runServiceCall((adapter) => adapter.auth.initializeProfile(payload));
   },
   loginWithWechat() {
     return runServiceCall((adapter) => adapter.auth.loginWithWechat());
