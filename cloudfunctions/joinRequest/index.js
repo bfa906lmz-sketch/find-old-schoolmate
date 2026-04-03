@@ -15,7 +15,11 @@ const COLLECTIONS = {
   joinRequests: 'joinRequests',
   notifications: 'notifications',
   auditLogs: 'auditLogs',
+  users: 'users',
 };
+
+const REVIEWER_LOGIN_WINDOW_DAYS = 30;
+const JOIN_REQUEST_COOLDOWN_DAYS = 7;
 
 function makeMeta(todo = []) {
   return {
@@ -69,6 +73,23 @@ function uniqStrings(list) {
   return Array.from(new Set((Array.isArray(list) ? list : []).filter(Boolean).map((item) => String(item))));
 }
 
+function addDays(date, days) {
+  const next = new Date(date.getTime());
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function isRecentWithinDays(value, days) {
+  if (!value) {
+    return false;
+  }
+  const timestamp = new Date(value).getTime();
+  if (Number.isNaN(timestamp)) {
+    return false;
+  }
+  return Date.now() - timestamp <= days * 24 * 60 * 60 * 1000;
+}
+
 function mapJoinRequest(doc) {
   if (!doc) {
     return undefined;
@@ -86,6 +107,53 @@ function mapJoinRequest(doc) {
     createdAt: doc.createdAt || '',
     auditTrail: Array.isArray(doc.auditTrail) ? doc.auditTrail : [],
   };
+}
+
+async function listEffectiveReviewers(db, classGroup) {
+  const reviewerIds = uniqStrings(classGroup && classGroup.reviewerIds);
+  if (!reviewerIds.length) {
+    return [];
+  }
+
+  const membershipResult = await db
+    .collection(COLLECTIONS.memberships)
+    .where({
+      classId: classGroup._id,
+      verifiedStatus: 'verified',
+    })
+    .limit(100)
+    .get();
+  const membershipMap = new Map((membershipResult.data || []).map((item) => [String(item.userId), item]));
+
+  const users = await Promise.all(
+    reviewerIds.map(async (userId) => {
+      try {
+        const result = await db.collection(COLLECTIONS.users).doc(userId).get();
+        return {
+          id: userId,
+          ...(result.data || {}),
+        };
+      } catch (error) {
+        return undefined;
+      }
+    }),
+  );
+
+  return users.filter((user) => {
+    if (!user) {
+      return false;
+    }
+    const membership = membershipMap.get(String(user.id));
+    const role = membership && membership.role ? String(membership.role) : '';
+    const roleAllowed = ['founder', 'reviewer'].includes(role);
+    return (
+      roleAllowed &&
+      !!membership &&
+      (user.status || 'active') === 'active' &&
+      !!(user.privacy && user.privacy.reviewerAvailable) &&
+      isRecentWithinDays(user.lastLoginAt || user.lastActiveAt, REVIEWER_LOGIN_WINDOW_DAYS)
+    );
+  });
 }
 
 async function safeAdd(db, collectionName, data) {
@@ -218,7 +286,10 @@ async function handleSubmit(event) {
     .limit(1)
     .get();
   if (cooldownResult.data && cooldownResult.data.length) {
-    return fail('你已提交过申请，请等待冷却结束', 'BAD_REQUEST', mapJoinRequest(cooldownResult.data[0]));
+    const cooldownDoc = cooldownResult.data[0];
+    if (!cooldownDoc.cooldownUntil || new Date(cooldownDoc.cooldownUntil).getTime() > Date.now()) {
+      return fail('你已提交过申请，请等待冷却结束', 'BAD_REQUEST', mapJoinRequest(cooldownDoc));
+    }
   }
 
   const createdAt = nowIso();
@@ -308,11 +379,13 @@ async function handleReview(event) {
     return fail('班级尚未激活，暂不可处理入班申请', 'BAD_REQUEST', { classId: requestDoc.classId });
   }
 
-  const classReviewerIds = uniqStrings(classGroup.reviewerIds || []);
-  if (!classReviewerIds.includes(reviewerId)) {
+  const effectiveReviewers = await listEffectiveReviewers(db, { ...classGroup, _id: requestDoc.classId });
+  const effectiveReviewerIds = effectiveReviewers.map((item) => String(item.id));
+  if (!effectiveReviewerIds.includes(reviewerId)) {
     return fail('当前身份不满足有效审核条件', 'FORBIDDEN', {
       classId: requestDoc.classId,
       reviewerId,
+      effectiveReviewerIds,
     });
   }
 
@@ -380,20 +453,22 @@ async function handleReview(event) {
       auditDetail = `申请当前审核进度 ${nextApprovalCount} / 2`;
     }
   } else {
-    nextStatus = 'rejected';
+    const cooldownUntil = addDays(new Date(updatedAt), JOIN_REQUEST_COOLDOWN_DAYS).toISOString();
+    nextStatus = 'cooldown';
     nextApprovalCount = existingReviewerIds.length;
-    auditTrail.unshift(`审核人 ${reviewerId} 于 ${updatedAt} 执行驳回，待进入冷却期`);
+    auditTrail.unshift(`审核人 ${reviewerId} 于 ${updatedAt} 执行驳回，冷却至 ${cooldownUntil}`);
 
     await safeAdd(db, COLLECTIONS.notifications, {
       toUserId: requestDoc.applicantId,
       title: '入班申请未通过',
-      content: `${classGroup.displayName || '目标班级'} 的申请被驳回，后续可在冷却期结束后重试。`,
+      content: `${classGroup.displayName || '目标班级'} 的申请被驳回，需等待冷却期结束后再重试。`,
       category: 'review',
       read: false,
       createdAt: updatedAt,
     });
 
-    auditDetail = '申请被驳回，后续应进入冷却与风控复核';
+    auditDetail = `申请被驳回，进入 ${JOIN_REQUEST_COOLDOWN_DAYS} 天冷却期`;
+    requestDoc.cooldownUntil = cooldownUntil;
   }
 
   await db.collection(COLLECTIONS.joinRequests).doc(requestId).update({
@@ -402,6 +477,7 @@ async function handleReview(event) {
       approvalCount: nextApprovalCount,
       reviewerIds: nextReviewerIds,
       auditTrail,
+      cooldownUntil: requestDoc.cooldownUntil,
       updatedAt,
     },
   });
@@ -429,14 +505,64 @@ async function handleReview(event) {
 }
 
 async function handleRemind(event) {
-  return ok(
-    {
-      notifiedReviewerIds: [],
-      message: 'placeholder reminder',
-      classId: String(event.classId || '').trim(),
-    },
-    ['Reminder rate limiting and reviewer availability checks are not implemented yet.'],
+  const db = getDb();
+  const classId = String(event.classId || '').trim();
+  const operatorId = getOpenId() || 'anonymous';
+  if (!classId) {
+    return fail('缺少班级信息', 'BAD_REQUEST');
+  }
+
+  let classGroup;
+  try {
+    const classResult = await db.collection(COLLECTIONS.classGroups).doc(classId).get();
+    classGroup = classResult.data;
+  } catch (error) {
+    return fail('未找到班级', 'NOT_FOUND', { classId });
+  }
+
+  const pendingResult = await db
+    .collection(COLLECTIONS.joinRequests)
+    .where({ classId, status: 'pending' })
+    .limit(100)
+    .get();
+  const pendingItems = pendingResult.data || [];
+  const effectiveReviewers = await listEffectiveReviewers(db, { ...classGroup, _id: classId });
+  const notifiedReviewerIds = effectiveReviewers.map((item) => String(item.id));
+  const message = pendingItems.length
+    ? notifiedReviewerIds.length
+      ? `已向 ${notifiedReviewerIds.length} 位有效审核人发送提醒`
+      : '当前无有效审核人可提醒，请先补位或恢复审核职责'
+    : '当前没有待处理申请，无需发送提醒';
+
+  await Promise.all(
+    notifiedReviewerIds.map((toUserId) =>
+      safeAdd(db, COLLECTIONS.notifications, {
+        toUserId,
+        title: '有待处理入班申请',
+        content: `${classGroup.displayName || '目标班级'} 当前有 ${pendingItems.length} 条待审核申请，请尽快处理。`,
+        category: 'review',
+        read: false,
+        createdAt: nowIso(),
+      }),
+    ),
   );
+
+  await safeAdd(db, COLLECTIONS.auditLogs, {
+    classId,
+    operatorId,
+    actionType: 'join_request_remind',
+    targetId: classId,
+    detail: pendingItems.length
+      ? `触发审核提醒，通知 ${notifiedReviewerIds.length} 位有效审核人`
+      : '尝试触发审核提醒，但当前队列为空',
+    createdAt: nowIso(),
+  });
+
+  return ok({
+    notifiedReviewerIds,
+    message,
+    classId,
+  });
 }
 
 exports.main = async (event = {}) => {
