@@ -6,6 +6,7 @@
 
   <info-card title="申请材料" subtitle="游客可发起申请，但不能直接进入班级内部页。">
     <view class="submitted-box">当前申请人：{{userName}}{{requestStatus ? ' · ' + requestStatus : ''}}</view>
+    <view class="tiny">{{submitHint}}</view>
     <view class="form-item">
       <text class="form-label">关系说明</text>
       <textarea class="textarea" placeholder="例如：班主任姓黄，我坐靠窗第二排" value="{{relationDesc}}" bindinput="handleRelationInput"></textarea>
@@ -25,7 +26,7 @@
       <view class="button-secondary button-block image-action" bindtap="handleChooseImage">添加图片材料</view>
       <view class="tiny">当前只保留本地临时文件路径，后续接云存储后替换成正式上传链路。</view>
     </view>
-    <view class="button-primary button-block" bindtap="handleSubmit">提交申请</view>
+    <view class="{{canSubmit ? 'button-primary' : 'button-secondary'}} button-block" bindtap="handleSubmit">提交申请</view>
     <view wx:if="{{submitted}}" class="submitted-box">
       已进入待审核队列。当前工程仅做文字材料和审核状态 mock，图片上传与实名校验待接云开发。
     </view>
@@ -35,7 +36,7 @@
     <view class="stack">
       <view class="muted">• 需要两位有效审核人同意</view>
       <view class="muted">• 审核记录会留痕</view>
-      <view class="muted">• 被拒绝后将进入冷却期（当前仅文档和接口预留）</view>
+      <view class="muted">• 班级未激活前，不开放正式入班申请</view>
       <view class="button-secondary button-block" bindtap="handleOpenQueue">查看审核队列</view>
     </view>
   </info-card>

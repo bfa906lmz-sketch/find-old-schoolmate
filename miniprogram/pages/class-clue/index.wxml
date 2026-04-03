@@ -24,6 +24,7 @@
 
   <info-card title="后续动作" subtitle="围绕找回人，不扩成社交平台。">
     <view class="submitted-box">{{currentRequestText}}</view>
+    <view wx:if="{{joinHint}}" class="tiny">{{joinHint}}</view>
     <view class="stack">
       <view class="{{joinDisabled ? 'button-secondary' : 'button-primary'}} button-block" bindtap="handleJoinApply">{{joinButtonText}}</view>
       <view wx:if="{{canEnterInner}}" class="button-secondary button-block" bindtap="handleEnterInner">进入班级内部页</view>

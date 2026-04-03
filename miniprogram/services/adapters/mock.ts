@@ -653,6 +653,9 @@ export const mockAdapter: ServiceAdapter = {
         if (!classGroup) {
           return fail('未找到班级', 'NOT_FOUND', undefined);
         }
+        if (classGroup.status !== 'active') {
+          return fail('班级尚未激活，暂不能提交入班申请', 'BAD_REQUEST', undefined);
+        }
         const existingMembership = memberships.find(
           (item) =>
             item.classId === payload.classId &&
