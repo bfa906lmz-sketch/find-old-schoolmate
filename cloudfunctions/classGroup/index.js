@@ -65,20 +65,21 @@ function getOpenId() {
   return context.OPENID || '';
 }
 
-function anchorLabel(anchorType, anchorYear, classNumber) {
-  const label = anchorType === 'graduation' ? '毕业' : '入学';
-  return `${anchorYear} 年${label} ${classNumber} 班`;
-}
-
-function parseMemoryHints(memoryHintsText) {
-  return String(memoryHintsText || '')
-    .split('\n')
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
-
 function uniqStrings(list) {
-  return Array.from(new Set((Array.isArray(list) ? list : []).filter(Boolean).map((item) => String(item))));
+  return Array.from(new Set((Array.isArray(list) ? list : []).filter(Boolean).map((item) => String(item).trim()).filter(Boolean)));
+}
+
+function sanitizeString(value, fallback = '') {
+  const text = String(value || '').trim();
+  return text || fallback;
+}
+
+function sanitizeAnchorYear(value) {
+  const year = Number(String(value || '').trim());
+  if (!Number.isInteger(year) || year < 1900 || year > 2100) {
+    return 0;
+  }
+  return year;
 }
 
 function mapClassGroup(doc) {
@@ -87,20 +88,17 @@ function mapClassGroup(doc) {
   }
   return {
     id: doc._id,
-    schoolId: doc.schoolId,
-    regionId: doc.regionId,
-    anchorType: doc.anchorType,
-    anchorYear: doc.anchorYear,
-    classNumber: doc.classNumber,
-    displayName: doc.displayName,
-    status: doc.status,
-    memoryHints: Array.isArray(doc.memoryHints) ? doc.memoryHints : [],
-    verifiedMemberCount: doc.verifiedMemberCount || 0,
-    founderIds: Array.isArray(doc.founderIds) ? doc.founderIds : [],
-    reviewerIds: Array.isArray(doc.reviewerIds) ? doc.reviewerIds : [],
+    schoolId: doc.schoolId || '',
+    regionId: doc.regionId || '',
+    displayName: doc.displayName || '',
+    status: doc.status || 'pending_activation',
+    anchorYear: Number(doc.anchorYear) || 0,
+    founderIds: uniqStrings(doc.founderIds),
+    reviewerIds: uniqStrings(doc.reviewerIds),
+    verifiedMemberCount: Number(doc.verifiedMemberCount) || 0,
     createdBy: doc.createdBy || '',
     createdAt: doc.createdAt || '',
-    reviewSlaDays: doc.reviewSlaDays || 7,
+    updatedAt: doc.updatedAt || '',
   };
 }
 
@@ -110,6 +108,39 @@ async function safeAdd(db, collectionName, data) {
   } catch (error) {
     console.warn(`${collectionName} add skipped`, error);
   }
+}
+
+async function getUserDoc(db, userId) {
+  if (!userId) {
+    return undefined;
+  }
+  try {
+    const result = await db.collection(COLLECTIONS.users).doc(userId).get();
+    return {
+      _id: userId,
+      ...(result.data || {}),
+    };
+  } catch (error) {
+    return undefined;
+  }
+}
+
+async function patchUserClassIds(db, userId, classId) {
+  if (!userId || !classId) {
+    return;
+  }
+  const user = await getUserDoc(db, userId);
+  if (!user) {
+    return;
+  }
+  const nextClassIds = uniqStrings([...(Array.isArray(user.classIds) ? user.classIds : []), classId]);
+  await db.collection(COLLECTIONS.users).doc(userId).update({
+    data: {
+      classIds: nextClassIds,
+      lastActiveAt: nowIso(),
+      updatedAt: nowIso(),
+    },
+  });
 }
 
 async function ensureMembership(db, params) {
@@ -124,13 +155,15 @@ async function ensureMembership(db, params) {
     const existing = result.data[0];
     await db.collection(COLLECTIONS.memberships).doc(existing._id).update({
       data: {
-        role: existing.role === 'founder' ? 'founder' : role,
+        role,
         verifiedStatus: 'verified',
         isActive: true,
-        verifiedAt: createdAt,
+        joinedAt: existing.joinedAt || createdAt,
+        verifiedAt: existing.verifiedAt || createdAt,
         updatedAt: createdAt,
       },
     });
+    await patchUserClassIds(db, userId, classId);
     return existing._id;
   }
 
@@ -147,174 +180,205 @@ async function ensureMembership(db, params) {
       updatedAt: createdAt,
     },
   });
+  await patchUserClassIds(db, userId, classId);
   return addResult._id;
+}
+
+async function ensureFounderMemberships(db, classId, founderIds, createdAt) {
+  for (let index = 0; index < founderIds.length; index += 1) {
+    const founderId = founderIds[index];
+    const role = index === 0 ? 'founder' : 'reviewer';
+    await ensureMembership(db, {
+      classId,
+      userId: founderId,
+      role,
+      createdAt,
+    });
+  }
+}
+
+async function getVerifiedMemberCount(db, classId) {
+  const result = await db
+    .collection(COLLECTIONS.memberships)
+    .where({
+      classId,
+      verifiedStatus: 'verified',
+    })
+    .get();
+  return (result.data || []).length;
+}
+
+async function loadClassGroup(db, classId) {
+  if (!classId) {
+    return undefined;
+  }
+  try {
+    const result = await db.collection(COLLECTIONS.classGroups).doc(classId).get();
+    return {
+      _id: classId,
+      ...(result.data || {}),
+    };
+  } catch (error) {
+    return undefined;
+  }
+}
+
+async function requireClassGroup(db, classId) {
+  const doc = await loadClassGroup(db, classId);
+  if (!doc) {
+    throw new Error(`classGroup not found: ${classId}`);
+  }
+  return doc;
 }
 
 async function handleList(event) {
   const db = getDb();
-  const schoolId = String(event.schoolId || '').trim();
-  if (!schoolId) {
-    return ok([]);
+  const schoolId = sanitizeString(event.schoolId);
+  const regionId = sanitizeString(event.regionId);
+  let query = db.collection(COLLECTIONS.classGroups);
+  if (schoolId) {
+    query = query.where({ schoolId });
+  } else if (regionId) {
+    query = query.where({ regionId });
   }
-  const result = await db.collection(COLLECTIONS.classGroups).where({ schoolId }).limit(100).get();
-  return ok((result.data || []).map(mapClassGroup));
+  const result = await query.limit(100).get();
+  const items = (result.data || [])
+    .sort((left, right) => (left.createdAt < right.createdAt ? 1 : -1))
+    .map(mapClassGroup);
+  return ok(items);
 }
 
 async function handleGetById(event) {
-  const id = String(event.id || event.classId || '').trim();
-  if (!id) {
+  const db = getDb();
+  const classId = sanitizeString(event.id || event.classId);
+  if (!classId) {
     return fail('缺少班级 id', 'BAD_REQUEST');
   }
-  try {
-    const db = getDb();
-    const result = await db.collection(COLLECTIONS.classGroups).doc(id).get();
-    return ok(mapClassGroup(result.data));
-  } catch (error) {
-    return fail('未找到班级', 'NOT_FOUND', { id });
+  const doc = await loadClassGroup(db, classId);
+  if (!doc) {
+    return fail('未找到班级', 'NOT_FOUND', { classId });
   }
+  return ok(mapClassGroup(doc));
 }
 
 async function handleCreate(event) {
   const db = getDb();
-  const openid = getOpenId();
-  const schoolId = String(event.schoolId || '').trim();
-  const regionId = String(event.regionId || '').trim();
-  const anchorType = String(event.anchorType || 'enrollment').trim() || 'enrollment';
-  const anchorYear = Number(event.anchorYear);
-  const classNumber = Number(event.classNumber);
-  const memoryHints = parseMemoryHints(event.memoryHintsText);
+  const openid = getOpenId() || 'anonymous';
+  const schoolId = sanitizeString(event.schoolId);
+  const regionId = sanitizeString(event.regionId);
+  const displayName = sanitizeString(event.displayName || event.className);
+  const anchorYear = sanitizeAnchorYear(event.anchorYear);
 
-  if (!schoolId || !regionId) {
-    return fail('请先确认学校和地域', 'BAD_REQUEST');
+  if (!schoolId) {
+    return fail('缺少学校信息', 'BAD_REQUEST');
   }
-  if (!anchorYear || !classNumber) {
-    return fail('请填写有效的年份和班级号', 'BAD_REQUEST');
+  if (!displayName) {
+    return fail('请填写班级名称', 'BAD_REQUEST');
   }
-  if (!memoryHints.length) {
-    return fail('请至少填写 1 条公开记忆线索', 'BAD_REQUEST');
+  if (!anchorYear) {
+    return fail('请填写有效届别年份', 'BAD_REQUEST');
   }
 
   const duplicateResult = await db
     .collection(COLLECTIONS.classGroups)
-    .where({ schoolId, anchorType, anchorYear, classNumber })
-    .limit(10)
+    .where({ schoolId, displayName, anchorYear })
+    .limit(1)
     .get();
-  const duplicates = (duplicateResult.data || []).map(mapClassGroup);
-  if (duplicates.length) {
-    return ok({ item: undefined, duplicates }, ['Duplicate class candidates returned from cloud database.']);
+  if (duplicateResult.data && duplicateResult.data.length) {
+    return fail('该班级已存在，请勿重复创建', 'DUPLICATE', mapClassGroup(duplicateResult.data[0]));
   }
 
   const createdAt = nowIso();
-  const displayName = anchorLabel(anchorType, anchorYear, classNumber);
-  const founderId = openid || 'anonymous';
+  const founderIds = [openid];
+  const reviewerIds = [openid];
   const addResult = await db.collection(COLLECTIONS.classGroups).add({
     data: {
       schoolId,
       regionId,
-      anchorType,
-      anchorYear,
-      classNumber,
       displayName,
+      anchorYear,
       status: 'pending_activation',
-      memoryHints,
+      founderIds,
+      reviewerIds,
       verifiedMemberCount: 1,
-      founderIds: [founderId],
-      reviewerIds: [founderId],
-      createdBy: founderId,
-      createdAt,
-      updatedAt: createdAt,
-      reviewSlaDays: 7,
-    },
-  });
-
-  await db.collection(COLLECTIONS.memberships).add({
-    data: {
-      userId: founderId,
-      classId: addResult._id,
-      role: 'founder',
-      verifiedStatus: 'verified',
-      isActive: true,
-      joinedAt: createdAt,
-      verifiedAt: createdAt,
+      createdBy: openid,
       createdAt,
       updatedAt: createdAt,
     },
   });
 
+  await ensureMembership(db, {
+    classId: addResult._id,
+    userId: openid,
+    role: 'founder',
+    createdAt,
+  });
+
+  await safeAdd(db, COLLECTIONS.auditLogs, {
+    classId: addResult._id,
+    operatorId: openid,
+    actionType: 'class_group_created',
+    targetId: addResult._id,
+    detail: `创建班级：${displayName}，当前状态为待激活`,
+    createdAt,
+  });
   await safeAdd(db, COLLECTIONS.notifications, {
-    toUserId: founderId,
-    title: '班级已创建，等待激活',
-    content: `${displayName} 已创建成功，请继续邀请至少 1 位共同创始人确认。`,
-    category: 'activation',
+    toUserId: openid,
+    title: '班级已创建',
+    content: `${displayName} 已创建，待第二创始人接受邀请后激活。`,
+    category: 'class_group',
     read: false,
     createdAt,
   });
-  await safeAdd(db, COLLECTIONS.auditLogs, {
-    classId: addResult._id,
-    operatorId: founderId,
-    actionType: 'class_group_created',
-    targetId: addResult._id,
-    detail: `创建班级：${displayName}`,
-    createdAt,
-  });
 
-  return ok(
-    {
-      item: mapClassGroup({
-        _id: addResult._id,
-        schoolId,
-        regionId,
-        anchorType,
-        anchorYear,
-        classNumber,
-        displayName,
-        status: 'pending_activation',
-        memoryHints,
-        verifiedMemberCount: 1,
-        founderIds: [founderId],
-        reviewerIds: [founderId],
-        createdBy: founderId,
-        createdAt,
-        reviewSlaDays: 7,
-      }),
-      duplicates: [],
-    },
-    ['Activation transaction and second-founder confirmation still need full server-side hardening.'],
-  );
+  return ok(mapClassGroup({
+    _id: addResult._id,
+    schoolId,
+    regionId,
+    displayName,
+    anchorYear,
+    status: 'pending_activation',
+    founderIds,
+    reviewerIds,
+    verifiedMemberCount: 1,
+    createdBy: openid,
+    createdAt,
+    updatedAt: createdAt,
+  }));
 }
 
 async function handleActivate(event) {
   const db = getDb();
-  const classId = String(event.classId || '').trim();
-  const activatorId = String(event.secondFounderId || '').trim() || getOpenId() || 'anonymous';
-
+  const openid = getOpenId() || 'anonymous';
+  const classId = sanitizeString(event.classId || event.id);
   if (!classId) {
     return fail('缺少班级 id', 'BAD_REQUEST');
   }
 
-  let classDoc;
+  let classGroup;
   try {
-    const result = await db.collection(COLLECTIONS.classGroups).doc(classId).get();
-    classDoc = result.data;
+    classGroup = await requireClassGroup(db, classId);
   } catch (error) {
     return fail('未找到班级', 'NOT_FOUND', { classId });
   }
 
-  if (classDoc.status === 'active') {
-    return ok(mapClassGroup(classDoc), ['Class already active; activation call was treated as idempotent.']);
+  const founderIds = uniqStrings(classGroup.founderIds);
+  if (!founderIds.includes(openid)) {
+    return fail('仅创始人可激活班级', 'FORBIDDEN', { classId, founderIds });
   }
-
-  const founderIds = uniqStrings([...(classDoc.founderIds || []), activatorId]);
   if (founderIds.length < 2) {
-    return fail('班级仍缺少第二位共同创始人确认', 'PRECONDITION_FAILED', {
+    return fail('班级至少需要两位创始人后才能激活', 'BAD_REQUEST', {
       classId,
+      founderIds,
       founderCount: founderIds.length,
     });
   }
 
-  const reviewerIds = uniqStrings([...(classDoc.reviewerIds || []), activatorId]);
   const updatedAt = nowIso();
-  const verifiedMemberCount = Math.max(Number(classDoc.verifiedMemberCount) || 0, founderIds.length, 2);
+  const reviewerIds = uniqStrings([...(classGroup.reviewerIds || []), ...founderIds]).slice(0, 20);
+
+  await ensureFounderMemberships(db, classId, founderIds, updatedAt);
+  const verifiedMemberCount = await getVerifiedMemberCount(db, classId);
 
   await db.collection(COLLECTIONS.classGroups).doc(classId).update({
     data: {
@@ -322,147 +386,115 @@ async function handleActivate(event) {
       founderIds,
       reviewerIds,
       verifiedMemberCount,
+      activatedAt: updatedAt,
       updatedAt,
     },
   });
 
-  await ensureMembership(db, {
-    classId,
-    userId: activatorId,
-    role: 'reviewer',
-    createdAt: updatedAt,
-  });
-
   await Promise.all(
-    founderIds.map((founderId) =>
+    founderIds.map((toUserId) =>
       safeAdd(db, COLLECTIONS.notifications, {
-        toUserId: founderId,
+        toUserId,
         title: '班级已激活',
-        content: `${classDoc.displayName} 已满足双创始人确认，可开放正式入班审核。`,
-        category: 'activation',
+        content: `${classGroup.displayName || '目标班级'} 已激活，可开始处理入班申请。`,
+        category: 'class_group',
         read: false,
         createdAt: updatedAt,
       }),
     ),
   );
-
   await safeAdd(db, COLLECTIONS.auditLogs, {
     classId,
-    operatorId: activatorId,
+    operatorId: openid,
     actionType: 'class_group_activated',
     targetId: classId,
-    detail: `${classDoc.displayName} 已由第 ${founderIds.length} 位共同创始人确认并激活`,
+    detail: `班级已激活，创始人数 ${founderIds.length}，审核人数 ${reviewerIds.length}`,
     createdAt: updatedAt,
   });
 
-  return ok(
-    mapClassGroup({
-      ...classDoc,
-      _id: classId,
-      status: 'active',
-      founderIds,
-      reviewerIds,
-      verifiedMemberCount,
-      updatedAt,
-    }),
-  );
+  return ok(mapClassGroup({
+    ...classGroup,
+    _id: classId,
+    status: 'active',
+    founderIds,
+    reviewerIds,
+    verifiedMemberCount,
+    updatedAt,
+  }));
 }
 
 async function handlePromoteReviewer(event) {
   const db = getDb();
-  const classId = String(event.classId || '').trim();
-  const userId = String(event.userId || '').trim();
-  const operatorId = getOpenId() || 'anonymous';
-  if (!classId || !userId) {
-    return fail('缺少班级或成员信息', 'BAD_REQUEST');
+  const openid = getOpenId() || 'anonymous';
+  const classId = sanitizeString(event.classId || event.id);
+  const targetUserId = sanitizeString(event.targetUserId || event.userId);
+  if (!classId || !targetUserId) {
+    return fail('缺少班级或目标成员信息', 'BAD_REQUEST');
   }
 
-  let classDoc;
+  let classGroup;
   try {
-    const result = await db.collection(COLLECTIONS.classGroups).doc(classId).get();
-    classDoc = result.data;
+    classGroup = await requireClassGroup(db, classId);
   } catch (error) {
     return fail('未找到班级', 'NOT_FOUND', { classId });
   }
 
-  const operatorMembership = await db
-    .collection(COLLECTIONS.memberships)
-    .where({ classId, userId: operatorId, verifiedStatus: 'verified' })
-    .limit(1)
-    .get();
-  const operatorRole = operatorMembership.data && operatorMembership.data.length ? operatorMembership.data[0].role : '';
-  const canManage = ['founder', 'reviewer'].includes(operatorRole);
-  if (!canManage) {
-    return fail('当前身份不可执行审核人补位', 'FORBIDDEN', { classId, operatorId });
+  const founderIds = uniqStrings(classGroup.founderIds);
+  if (!founderIds.includes(openid)) {
+    return fail('仅创始人可提升审核人', 'FORBIDDEN', { classId, founderIds });
   }
 
-  const candidateMembership = await db
+  const membershipResult = await db
     .collection(COLLECTIONS.memberships)
-    .where({ classId, userId, verifiedStatus: 'verified' })
+    .where({
+      classId,
+      userId: targetUserId,
+      verifiedStatus: 'verified',
+    })
     .limit(1)
     .get();
-  if (!candidateMembership.data || !candidateMembership.data.length) {
-    return fail('仅已认证成员可补位为审核人', 'BAD_REQUEST', { classId, userId });
-  }
-  if ((classDoc.reviewerIds || []).includes(userId)) {
-    return fail('该成员已在审核人列表中', 'BAD_REQUEST', { classId, userId });
+  if (!membershipResult.data || !membershipResult.data.length) {
+    return fail('仅已认证成员可提升为审核人', 'BAD_REQUEST', { classId, targetUserId });
   }
 
-  const reviewerIds = uniqStrings([...(classDoc.reviewerIds || []), userId]);
   const updatedAt = nowIso();
+  await db.collection(COLLECTIONS.memberships).doc(membershipResult.data[0]._id).update({
+    data: {
+      role: 'reviewer',
+      updatedAt,
+    },
+  });
+
+  const reviewerIds = uniqStrings([...(classGroup.reviewerIds || []), targetUserId]);
   await db.collection(COLLECTIONS.classGroups).doc(classId).update({
     data: {
       reviewerIds,
       updatedAt,
     },
   });
-  await ensureMembership(db, {
-    classId,
-    userId,
-    role: 'reviewer',
-    createdAt: updatedAt,
-  });
-  try {
-    const userResult = await db.collection(COLLECTIONS.users).doc(userId).get();
-    const userDoc = userResult.data || {};
-    await db.collection(COLLECTIONS.users).doc(userId).update({
-      data: {
-        privacy: {
-          ...(userDoc.privacy || {}),
-          reviewerAvailable: true,
-        },
-        updatedAt,
-      },
-    });
-  } catch (error) {
-    console.warn('user reviewerAvailable update skipped', error);
-  }
-  await safeAdd(db, COLLECTIONS.auditLogs, {
-    classId,
-    operatorId,
-    actionType: 'reviewer_backfill',
-    targetId: userId,
-    detail: `${operatorId} 已将 ${userId} 补位为审核人`,
-    createdAt: updatedAt,
-  });
+
   await safeAdd(db, COLLECTIONS.notifications, {
-    toUserId: userId,
-    title: '你已被补位为审核人',
-    content: `${classDoc.displayName} 已将你补位为审核人，请关注待处理申请。`,
-    category: 'review',
+    toUserId: targetUserId,
+    title: '你已被设为审核人',
+    content: `${classGroup.displayName || '目标班级'} 已将你设为审核人。`,
+    category: 'class_group',
     read: false,
     createdAt: updatedAt,
   });
+  await safeAdd(db, COLLECTIONS.auditLogs, {
+    classId,
+    operatorId: openid,
+    actionType: 'class_group_promote_reviewer',
+    targetId: targetUserId,
+    detail: `将成员 ${targetUserId} 提升为审核人`,
+    createdAt: updatedAt,
+  });
 
-  return ok(
-    mapClassGroup({
-      ...classDoc,
-      _id: classId,
-      reviewerIds,
-      updatedAt,
-    }),
-    ['Reviewer backfill still needs stricter server-side approval workflow if product rules change.'],
-  );
+  return ok({
+    classId,
+    reviewerIds,
+    promotedUserId: targetUserId,
+  });
 }
 
 exports.main = async (event = {}) => {
