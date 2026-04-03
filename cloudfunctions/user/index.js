@@ -71,6 +71,17 @@ function defaultPrivacy() {
   };
 }
 
+function maskName(name) {
+  const safeName = String(name || '微信用户');
+  if (safeName.length <= 1) {
+    return `${safeName}_`;
+  }
+  if (safeName.length === 2) {
+    return `${safeName[0]}_`;
+  }
+  return `${safeName[0]}_${safeName[safeName.length - 1]}`;
+}
+
 function mapUser(doc) {
   if (!doc) {
     return undefined;
@@ -90,6 +101,27 @@ function mapUser(doc) {
       ...defaultPrivacy(),
       ...(doc.privacy || {}),
     },
+  };
+}
+
+function projectUserForViewer(doc, options = {}) {
+  const user = mapUser(doc);
+  if (!user) {
+    return undefined;
+  }
+
+  const isSelf = !!options.isSelf;
+  const canViewFullProfile = !!options.canViewFullProfile;
+  if (isSelf || canViewFullProfile) {
+    return user;
+  }
+
+  return {
+    ...user,
+    realName: maskName(user.realName),
+    nickname: user.privacy.showAvatar ? user.nickname : '同学',
+    avatar: user.privacy.showAvatar ? user.avatar : '',
+    intro: user.privacy.showContact ? user.intro : '该同学暂未公开更多信息',
   };
 }
 
@@ -192,7 +224,7 @@ async function handleGetCurrentUser() {
   if (!openid) {
     return fail('缺少用户身份', 'UNAUTHORIZED');
   }
-  return ok(mapUser(await ensureUserDoc(db, openid)));
+  return ok(projectUserForViewer(await ensureUserDoc(db, openid), { isSelf: true }));
 }
 
 async function handleGetById(event) {
@@ -213,7 +245,15 @@ async function handleGetById(event) {
   }
   try {
     const result = await db.collection(COLLECTIONS.users).doc(userId).get();
-    return ok(mapUser({ ...result.data, _id: userId }));
+    return ok(
+      projectUserForViewer(
+        { ...result.data, _id: userId },
+        {
+          isSelf: openid === userId,
+          canViewFullProfile: false,
+        },
+      ),
+    );
   } catch (error) {
     return ok(undefined);
   }
@@ -248,7 +288,13 @@ async function handleListClassMembers(event) {
         const userResult = await db.collection(COLLECTIONS.users).doc(membership.userId).get();
         return {
           membership: mapMembership(membership),
-          user: mapUser({ ...userResult.data, _id: membership.userId }),
+          user: projectUserForViewer(
+            { ...userResult.data, _id: membership.userId },
+            {
+              isSelf: membership.userId === openid,
+              canViewFullProfile: false,
+            },
+          ),
         };
       } catch (error) {
         return undefined;
@@ -261,7 +307,11 @@ async function handleListClassMembers(event) {
 async function handleListMockUsers() {
   const db = getDb();
   const result = await db.collection(COLLECTIONS.users).limit(100).get();
-  return ok((result.data || []).map((item) => mapUser(item)).filter(Boolean));
+  return ok(
+    (result.data || [])
+      .map((item) => projectUserForViewer(item, { isSelf: item && item._id === getOpenId() }))
+      .filter(Boolean),
+  );
 }
 
 exports.main = async (event = {}) => {

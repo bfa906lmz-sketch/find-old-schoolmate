@@ -73,6 +73,23 @@ function defaultPrivacy() {
   };
 }
 
+function sanitizePrivacyPatch(partial) {
+  const next = {};
+  if (typeof partial.showAvatar === 'boolean') {
+    next.showAvatar = partial.showAvatar;
+  }
+  if (typeof partial.showContact === 'boolean') {
+    next.showContact = partial.showContact;
+  }
+  if (typeof partial.reviewerAvailable === 'boolean') {
+    next.reviewerAvailable = partial.reviewerAvailable;
+  }
+  if (['closed', 'same_school', 'same_region', 'nearby_years', 'all_verified'].includes(partial.crossClassScope)) {
+    next.crossClassScope = partial.crossClassScope;
+  }
+  return next;
+}
+
 function mapUser(doc) {
   if (!doc) {
     return undefined;
@@ -350,7 +367,7 @@ async function handleGetCurrentIdentity(event) {
 async function handleUpdatePrivacySettings(event) {
   const db = getDb();
   const openid = getOpenId();
-  const partial = event.partial && typeof event.partial === 'object' ? event.partial : {};
+  const partial = event.partial && typeof event.partial === 'object' ? sanitizePrivacyPatch(event.partial) : {};
   const current = await getCurrentUserDoc(db);
   const privacy = {
     ...defaultPrivacy(),
