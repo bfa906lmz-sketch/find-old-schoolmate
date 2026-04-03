@@ -32,7 +32,7 @@ export interface ServiceAdapter {
     getSession(): Promise<ApiResult<AuthSession>>;
     initializeProfile(): Promise<ApiResult<{ user: User; session: AuthSession }>>;
     loginWithWechat(): Promise<ApiResult<AuthSession>>;
-    bindPhoneNumber(): Promise<ApiResult<AuthSession>>;
+    bindPhoneNumber(phoneNumber?: string): Promise<ApiResult<AuthSession>>;
     getCurrentIdentity(): Promise<ApiResult<UserIdentity>>;
     updatePrivacySettings(partial: Partial<PrivacySettings>): Promise<ApiResult<User>>;
   };

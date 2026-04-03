@@ -14,6 +14,7 @@ import {
   SchoolTerm,
   User,
 } from '../types/domain';
+import { DEFAULT_DATA_SOURCE } from '../config/env';
 import { maskName } from '../utils/privacy';
 
 const now = '2026-03-31 10:00';
@@ -343,7 +344,7 @@ export const initialState: AppState = {
   selectedRegionId: 'd-ns',
   selectedSchoolId: 's-ns-experiment',
   selectedClassId: 'c-1999-1',
-  dataSource: 'mock',
+  dataSource: DEFAULT_DATA_SOURCE,
   authSession: {
     loginStatus: 'wechat_logged_in',
     profileStatus: 'ready',

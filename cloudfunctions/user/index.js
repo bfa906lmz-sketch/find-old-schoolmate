@@ -185,6 +185,8 @@ async function ensureUserDoc(db, userId) {
     const classIds = await loadClassIds(db, userId);
     await db.collection(COLLECTIONS.users).doc(userId).update({
       data: {
+        openid: result.data && result.data.openid ? result.data.openid : userId,
+        status: result.data && result.data.status ? result.data.status : 'active',
         classIds,
         updatedAt: nowIso(),
       },
@@ -197,6 +199,8 @@ async function ensureUserDoc(db, userId) {
   } catch (error) {
     const createdAt = nowIso();
     const created = {
+      openid: userId,
+      status: 'active',
       realName: '微信用户',
       nickname: '微信用户',
       avatar: 'https://dummyimage.com/100x100/d9c5b2/5f4633&text=%E5%BE%AE',
@@ -205,6 +209,7 @@ async function ensureUserDoc(db, userId) {
       profileInitialized: false,
       intro: '待完善档案',
       lastActiveAt: createdAt,
+      lastLoginAt: createdAt,
       classIds: [],
       privacy: defaultPrivacy(),
       createdAt,

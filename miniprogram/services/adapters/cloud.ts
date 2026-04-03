@@ -95,9 +95,10 @@ export const cloudAdapter: ServiceAdapter = {
         meta: fallbackMeta(['WeChat login fell back to mock because the auth cloud function is unavailable.']),
       };
     },
-    async bindPhoneNumber() {
+    async bindPhoneNumber(phoneNumber) {
       const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.auth, {
         action: 'bindPhoneNumber',
+        phoneNumber,
       });
       if (cloudResult?.success) {
         appStore.setAuthSession(cloudResult.data);

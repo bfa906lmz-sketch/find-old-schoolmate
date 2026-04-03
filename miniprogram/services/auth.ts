@@ -11,8 +11,8 @@ export const authService = {
   loginWithWechat() {
     return runServiceCall((adapter) => adapter.auth.loginWithWechat());
   },
-  bindPhoneNumber() {
-    return runServiceCall((adapter) => adapter.auth.bindPhoneNumber());
+  bindPhoneNumber(phoneNumber?: string) {
+    return runServiceCall((adapter) => adapter.auth.bindPhoneNumber(phoneNumber));
   },
   getCurrentIdentity() {
     return runServiceCall((adapter) => adapter.auth.getCurrentIdentity());

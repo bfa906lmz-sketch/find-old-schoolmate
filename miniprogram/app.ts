@@ -1,5 +1,13 @@
 import { CLOUD_ENV_ID, ENABLE_CLOUD_TRACE_USER } from './config/env';
-import { authService } from './services';
+import { authService, userService } from './services';
+
+async function bootstrapAuth() {
+  const session = await authService.getSession();
+  await userService.getCurrentUser();
+  if (session.phoneBound && !session.initialized) {
+    await authService.initializeProfile();
+  }
+}
 
 App({
   onLaunch() {
@@ -13,8 +21,8 @@ App({
         console.warn('cloud init skipped', error);
       }
     }
-    authService.initializeProfile().catch((error) => {
-      console.warn('profile init skipped', error);
+    bootstrapAuth().catch((error) => {
+      console.warn('auth bootstrap skipped', error);
     });
   },
 });

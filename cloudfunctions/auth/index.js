@@ -131,11 +131,11 @@ function buildSession(user) {
         : !user.profileInitialized
           ? 'phone_bound'
           : 'profile_ready',
-    profileStatus: user.profileInitialized ? 'ready' : 'initializing',
+    profileStatus: user.profileInitialized ? 'ready' : 'missing',
     wechatBound: !!user.wechatBound,
     phoneBound: !!user.phoneBound,
     initialized: !!user.profileInitialized,
-    lastLoginAt: user.lastActiveAt || '',
+    lastLoginAt: user.lastLoginAt || user.lastActiveAt || '',
   };
 }
 
@@ -179,12 +179,15 @@ async function ensureUserDoc(db, userId, patch = {}) {
     const nextData = {
       ...existing,
       ...patch,
+      openid: existing.openid || userId,
+      status: existing.status || 'active',
       privacy: {
         ...defaultPrivacy(),
         ...(existing.privacy || {}),
         ...(patch.privacy || {}),
       },
       lastActiveAt: patch.lastActiveAt || timestamp,
+      lastLoginAt: patch.lastLoginAt || existing.lastLoginAt || timestamp,
       updatedAt: timestamp,
     };
     await db.collection(COLLECTIONS.users).doc(userId).update({ data: nextData });
@@ -194,6 +197,8 @@ async function ensureUserDoc(db, userId, patch = {}) {
     };
   } catch (error) {
     const created = {
+      openid: userId,
+      status: 'active',
       realName: '微信用户',
       nickname: '微信用户',
       avatar: 'https://dummyimage.com/100x100/d9c5b2/5f4633&text=%E5%BE%AE',
@@ -206,6 +211,7 @@ async function ensureUserDoc(db, userId, patch = {}) {
       createdAt: timestamp,
       updatedAt: timestamp,
       lastActiveAt: timestamp,
+      lastLoginAt: timestamp,
       ...patch,
       privacy: {
         ...defaultPrivacy(),
@@ -241,7 +247,10 @@ async function getCurrentUserDoc(db) {
     throw new Error('missing openid');
   }
   const ensured = await ensureUserDoc(db, openid, {
+    openid,
     wechatBound: true,
+    status: 'active',
+    lastLoginAt: nowIso(),
   });
   return syncUser(db, ensured);
 }
@@ -257,9 +266,12 @@ async function handleInitializeProfile() {
   const openid = getOpenId();
   const timestamp = nowIso();
   const userDoc = await ensureUserDoc(db, openid, {
+    openid,
     wechatBound: true,
+    status: 'active',
     profileInitialized: true,
     lastActiveAt: timestamp,
+    lastLoginAt: timestamp,
     nickname: '微信用户',
     realName: '微信用户',
     intro: '档案已初始化，待补充更多线索。',
@@ -272,21 +284,32 @@ async function handleInitializeProfile() {
 async function handleLoginWithWechat() {
   const db = getDb();
   const openid = getOpenId();
+  const timestamp = nowIso();
   const userDoc = await ensureUserDoc(db, openid, {
+    openid,
     wechatBound: true,
-    lastActiveAt: nowIso(),
+    status: 'active',
+    lastActiveAt: timestamp,
+    lastLoginAt: timestamp,
   });
   const user = mapUser(await syncUser(db, userDoc));
   return ok(buildSession(user));
 }
 
-async function handleBindPhoneNumber() {
+async function handleBindPhoneNumber(event) {
   const db = getDb();
   const openid = getOpenId();
+  const timestamp = nowIso();
+  const phoneNumber = String(event.phoneNumber || '').trim();
+  const phoneMasked = phoneNumber ? `${phoneNumber.slice(0, 3)}****${phoneNumber.slice(-4)}` : undefined;
   const userDoc = await ensureUserDoc(db, openid, {
+    openid,
     wechatBound: true,
+    status: 'active',
     phoneBound: true,
-    lastActiveAt: nowIso(),
+    phoneMasked,
+    lastActiveAt: timestamp,
+    lastLoginAt: timestamp,
   });
   const user = mapUser(await syncUser(db, userDoc));
   return ok(buildSession(user));
@@ -408,7 +431,7 @@ exports.main = async (event = {}) => {
       return await handleLoginWithWechat();
     }
     if (action === 'bindPhoneNumber') {
-      return await handleBindPhoneNumber();
+      return await handleBindPhoneNumber(event);
     }
     if (action === 'getCurrentIdentity') {
       return await handleGetCurrentIdentity(event);

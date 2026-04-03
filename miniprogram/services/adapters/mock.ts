@@ -303,7 +303,7 @@ export const mockAdapter: ServiceAdapter = {
         });
       });
     },
-    bindPhoneNumber() {
+    bindPhoneNumber(phoneNumber?: string) {
       return asyncResult(() => {
         const user = ensureCurrentUser();
         user.phoneBound = true;
@@ -311,7 +311,9 @@ export const mockAdapter: ServiceAdapter = {
         const session = syncSession(user);
         pushNotification({
           title: '手机号绑定占位已执行',
-          content: '当前仅变更本地状态，真实手机号授权与脱敏存储待接云开发。',
+          content: phoneNumber
+            ? `当前仅变更本地状态，已收到手机号尾号 ${phoneNumber.slice(-4)} 的占位绑定请求。`
+            : '当前仅变更本地状态，真实手机号授权与脱敏存储待接云开发。',
           category: 'system',
           read: false,
         });
