@@ -12,17 +12,19 @@ Page({
     rules: [] as string[],
     auditLogs: [] as any[],
     reviewerRoster: [] as any[],
+    backfillCandidates: [] as any[],
     reminderText: '',
     needsBackfill: false,
   },
 
   async onShow() {
     const state = appStore.getState();
-    const [classGroup, queue, auditLogs, identity] = await Promise.all([
+    const [classGroup, queue, auditLogs, identity, members] = await Promise.all([
       classService.getById(state.selectedClassId),
       joinRequestService.listByClass(state.selectedClassId),
       governanceService.listAuditLogs(state.selectedClassId),
       authService.getCurrentIdentity(),
+      userService.listClassMembers(state.selectedClassId),
     ]);
     const reviewerRecords = await Promise.all(classGroup.reviewerIds.map((reviewerId) => userService.getById(reviewerId)));
     const reviewerRoster = reviewerRecords
@@ -36,6 +38,14 @@ Page({
     const activeReviewerNames = reviewerRoster.filter((item) => item.available).map((item) => item.name);
     const pendingCount = queue.items.filter((item) => item.status === 'pending').length;
     const needsBackfill = activeReviewerNames.length < 2;
+    const backfillCandidates = members
+      .filter((item) => !classGroup.reviewerIds.includes(item.user.id))
+      .map((item) => ({
+        id: item.user.id,
+        name: item.user.realName,
+        role: roleLabel(item.membership.role),
+        intro: item.user.intro,
+      }));
     this.setData({
       className: classGroup.displayName,
       actingRole: `${roleLabel(state.actingRole)} / 实际 ${identity.actualRoles.map((item) => roleLabel(item)).join('、')}`,
@@ -45,6 +55,7 @@ Page({
       rules: queue.rules,
       auditLogs,
       reviewerRoster,
+      backfillCandidates,
       needsBackfill,
       reminderText: pendingCount
         ? needsBackfill
@@ -72,6 +83,17 @@ Page({
       this.onShow();
     } catch (error: any) {
       wx.showToast({ title: error?.message || '提醒失败', icon: 'none' });
+    }
+  },
+
+  async handleBackfill(event: any) {
+    const userId = event.currentTarget.dataset.userId;
+    try {
+      await classService.promoteReviewer(appStore.getState().selectedClassId, userId);
+      wx.showToast({ title: '补位成功', icon: 'success' });
+      this.onShow();
+    } catch (error: any) {
+      wx.showToast({ title: error?.message || '补位失败', icon: 'none' });
     }
   },
 

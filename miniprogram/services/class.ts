@@ -14,4 +14,7 @@ export const classService = {
   activate(classId: string) {
     return runServiceCall((adapter) => adapter.classGroup.activate(classId));
   },
+  promoteReviewer(classId: string, userId: string) {
+    return runServiceCall((adapter) => adapter.classGroup.promoteReviewer(classId, userId));
+  },
 };

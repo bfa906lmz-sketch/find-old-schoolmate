@@ -56,6 +56,7 @@ export interface ServiceAdapter {
     getById(id: string): Promise<ApiResult<ClassGroup | undefined>>;
     create(payload: ClassGroupCreateRequest): Promise<ApiResult<{ item?: ClassGroup; duplicates: ClassGroup[] }>>;
     activate(classId: string): Promise<ApiResult<ClassGroup | undefined>>;
+    promoteReviewer(classId: string, userId: string): Promise<ApiResult<ClassGroup | undefined>>;
   };
   founderInvite: {
     listByClass(classId: string): Promise<ApiResult<FounderInvite[]>>;

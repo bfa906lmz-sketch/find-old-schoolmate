@@ -33,6 +33,18 @@
         <view class="button-secondary mini-button" data-route="/pages/permission-settings/index" bindtap="handleNavigate">调整审核职责</view>
         <view class="button-secondary mini-button" data-route="/pages/member-list/index" bindtap="handleNavigate">查看成员补位</view>
       </view>
+      <view wx:if="{{needsBackfill && backfillCandidates.length}}" class="stack gap-12 backfill-actions">
+        <view class="tiny">建议优先从已认证成员中补位 1 位审核人：</view>
+        <view wx:for="{{backfillCandidates}}" wx:key="id" class="reviewer-item">
+          <view class="row-between gap-12">
+            <view>
+              <view>{{item.name}} · {{item.role}}</view>
+              <view class="tiny">{{item.intro}}</view>
+            </view>
+            <view class="button-secondary mini-button" data-user-id="{{item.id}}" bindtap="handleBackfill">补位为审核人</view>
+          </view>
+        </view>
+      </view>
     </info-card>
   </view>
 

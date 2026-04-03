@@ -304,6 +304,20 @@ export const cloudAdapter: ServiceAdapter = {
         meta: fallbackMeta(['Class activate fell back to mock because the classGroup cloud function is unavailable.']),
       };
     },
+    async promoteReviewer(classId, userId) {
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.classGroup, {
+        action: 'promoteReviewer',
+        classId,
+        userId,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.classGroup.promoteReviewer(classId, userId)),
+        meta: fallbackMeta(['Reviewer backfill fell back to mock because the classGroup cloud function is unavailable.']),
+      };
+    },
   },
   founderInvite: {
     async listByClass(classId) {

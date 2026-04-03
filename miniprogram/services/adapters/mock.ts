@@ -578,6 +578,57 @@ export const mockAdapter: ServiceAdapter = {
     activate(classId) {
       return asyncResult(() => ok(activateClassInternal(classId)));
     },
+    promoteReviewer(classId, userId) {
+      return asyncResult(() => {
+        const state = appStore.getState();
+        const currentUser = ensureCurrentUser();
+        const classGroup = classGroups.find((item) => item.id === classId);
+        const candidate = users.find((item) => item.id === userId);
+        if (!classGroup) {
+          return fail('未找到班级', 'NOT_FOUND', undefined);
+        }
+        if (!candidate) {
+          return fail('未找到补位成员', 'NOT_FOUND', undefined);
+        }
+        const identity = selectCurrentIdentity({
+          state,
+          user: currentUser,
+          classGroup,
+          memberships,
+        });
+        if (!identity.canManageGovernance) {
+          return fail('当前身份不可执行审核人补位', 'FORBIDDEN', undefined);
+        }
+        const candidateMembership = memberships.find(
+          (item) => item.classId === classId && item.userId === userId && item.verifiedStatus === 'verified',
+        );
+        if (!candidateMembership) {
+          return fail('仅已认证成员可补位为审核人', 'BAD_REQUEST', undefined);
+        }
+        if (classGroup.reviewerIds.includes(userId)) {
+          return fail('该成员已在审核人列表中', 'BAD_REQUEST', classGroup);
+        }
+        classGroup.reviewerIds.push(userId);
+        ensureMembership(userId, classId, 'reviewer');
+        candidate.privacy.reviewerAvailable = true;
+        auditLogs.unshift({
+          id: makeId('audit'),
+          classId,
+          operatorId: currentUser.id,
+          actionType: 'reviewer_backfill',
+          targetId: userId,
+          detail: `${currentUser.realName} 已将 ${candidate.realName} 补位为审核人`,
+          createdAt: new Date().toISOString(),
+        });
+        pushNotification({
+          title: '审核人补位完成',
+          content: `${classGroup.displayName} 已将 ${candidate.realName} 补位为审核人，审核覆盖已更新。`,
+          category: 'review',
+          read: false,
+        });
+        return ok(classGroup);
+      });
+    },
   },
   founderInvite: {
     listByClass(classId) {
@@ -641,6 +692,7 @@ export const mockAdapter: ServiceAdapter = {
           rules: [
             '仅创始人 / 审核人且审核职责开启时可处理。',
             '达到 2 位有效审核人后才会真正入班。',
+            '有效审核人不足 2 位时，应优先恢复职责或补位 1 位审核人。',
             '拒绝与冷却需服务端继续落地。',
           ],
         }),
