@@ -46,6 +46,21 @@ function fallbackMeta(todo: string[]): ApiMeta {
   });
 }
 
+function cloudUnavailableResult<T>(message: string, todo: string[] = []): ApiResult<T> {
+  return {
+    success: false,
+    data: null as unknown as T,
+    error: {
+      code: 'CLOUD_UNAVAILABLE',
+      message,
+    },
+    meta: makeMeta({
+      fallbackToMock: false,
+      todo,
+    }),
+  };
+}
+
 export const cloudAdapter: ServiceAdapter = {
   source: 'cloud',
   auth: {
@@ -55,14 +70,14 @@ export const cloudAdapter: ServiceAdapter = {
       });
       if (cloudResult?.success) {
         appStore.setAuthSession(cloudResult.data);
+        return cloudResult;
       }
       if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.auth.getSession()),
-        meta: fallbackMeta(['Auth session is still reading mock data because the auth cloud function is unavailable.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the auth cloud function for session bootstrap.', [
+        'Deploy cloudfunctions/auth before running P0-1 auth flow in cloud mode.',
+      ]);
     },
     async initializeProfile() {
       const cloudResult = await callCloudFunction<{ user: any; session: any }>(CLOUD_FUNCTIONS.auth, {
@@ -71,14 +86,14 @@ export const cloudAdapter: ServiceAdapter = {
       if (cloudResult?.success) {
         appStore.setCurrentUser(cloudResult.data.user.id);
         appStore.setAuthSession(cloudResult.data.session);
+        return cloudResult;
       }
       if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.auth.initializeProfile()),
-        meta: fallbackMeta(['Profile initialization fell back to mock because the auth cloud function is unavailable.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the auth cloud function to initialize profile.', [
+        'Deploy cloudfunctions/auth and rerun initializeProfile in cloud mode.',
+      ]);
     },
     async loginWithWechat() {
       const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.auth, {
@@ -86,14 +101,14 @@ export const cloudAdapter: ServiceAdapter = {
       });
       if (cloudResult?.success) {
         appStore.setAuthSession(cloudResult.data);
+        return cloudResult;
       }
       if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.auth.loginWithWechat()),
-        meta: fallbackMeta(['WeChat login fell back to mock because the auth cloud function is unavailable.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the auth cloud function to complete WeChat login.', [
+        'Deploy cloudfunctions/auth before using loginWithWechat in cloud mode.',
+      ]);
     },
     async bindPhoneNumber(phoneNumber) {
       const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.auth, {
@@ -102,14 +117,14 @@ export const cloudAdapter: ServiceAdapter = {
       });
       if (cloudResult?.success) {
         appStore.setAuthSession(cloudResult.data);
+        return cloudResult;
       }
       if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.auth.bindPhoneNumber()),
-        meta: fallbackMeta(['Phone binding fell back to mock because the auth cloud function is unavailable.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the auth cloud function to bind phone number.', [
+        'Deploy cloudfunctions/auth before using bindPhoneNumber in cloud mode.',
+      ]);
     },
     async getCurrentIdentity() {
       const state = appStore.getState();
@@ -121,10 +136,9 @@ export const cloudAdapter: ServiceAdapter = {
       if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.auth.getCurrentIdentity()),
-        meta: fallbackMeta(['Current identity is still reading mock data because the auth cloud function is unavailable.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the auth cloud function to resolve current identity.', [
+        'Deploy cloudfunctions/auth before using getCurrentIdentity in cloud mode.',
+      ]);
     },
     async updatePrivacySettings(partial) {
       const state = appStore.getState();
@@ -136,10 +150,9 @@ export const cloudAdapter: ServiceAdapter = {
       if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.auth.updatePrivacySettings(partial)),
-        meta: fallbackMeta(['Privacy update fell back to mock because the auth cloud function is unavailable.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the auth cloud function to update privacy settings.', [
+        'Deploy cloudfunctions/auth before using updatePrivacySettings in cloud mode.',
+      ]);
     },
   },
   region: {
@@ -157,14 +170,14 @@ export const cloudAdapter: ServiceAdapter = {
       });
       if (cloudResult?.success) {
         appStore.setCurrentUser(cloudResult.data.id);
+        return cloudResult;
       }
       if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.user.getCurrentUser()),
-        meta: fallbackMeta(['Current user is still reading mock data because the user cloud function is unavailable.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the user cloud function to load the current user.', [
+        'Deploy cloudfunctions/user before reading current user in cloud mode.',
+      ]);
     },
     async getById(userId) {
       const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.user, {

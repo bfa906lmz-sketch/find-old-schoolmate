@@ -3,6 +3,9 @@ import { authService, userService } from './services';
 
 async function bootstrapAuth() {
   const session = await authService.getSession();
+  if (session.loginStatus === 'anonymous') {
+    return;
+  }
   await userService.getCurrentUser();
   if (session.phoneBound && !session.initialized) {
     await authService.initializeProfile();
