@@ -13,8 +13,10 @@ const COLLECTIONS = {
   users: 'users',
   memberships: 'memberships',
   classGroups: 'classGroups',
-  auditLogs: 'auditLogs',
 };
+
+const ALLOWED_CROSS_CLASS_SCOPES = new Set(['closed', 'same_school', 'same_region', 'nearby_years', 'all_verified']);
+const ALLOWED_USER_ROLES = new Set(['guest', 'applicant', 'member', 'founder', 'reviewer']);
 
 function makeMeta(todo = []) {
   return {
@@ -73,43 +75,43 @@ function defaultPrivacy() {
   };
 }
 
-function sanitizePrivacyPatch(partial) {
-  const next = {};
-  if (typeof partial.showAvatar === 'boolean') {
-    next.showAvatar = partial.showAvatar;
-  }
-  if (typeof partial.showContact === 'boolean') {
-    next.showContact = partial.showContact;
-  }
-  if (typeof partial.reviewerAvailable === 'boolean') {
-    next.reviewerAvailable = partial.reviewerAvailable;
-  }
-  if (['closed', 'same_school', 'same_region', 'nearby_years', 'all_verified'].includes(partial.crossClassScope)) {
-    next.crossClassScope = partial.crossClassScope;
-  }
-  return next;
+function sanitizeString(value, fallback = '') {
+  const text = String(value || '').trim();
+  return text || fallback;
 }
 
-function mapUser(doc) {
-  if (!doc) {
-    return undefined;
+function sanitizePhone(value) {
+  return String(value || '').replace(/\D+/g, '');
+}
+
+function maskPhone(value) {
+  const phone = sanitizePhone(value);
+  if (phone.length < 7) {
+    return '';
   }
-  return {
-    id: doc._id,
-    realName: doc.realName || '微信用户',
-    nickname: doc.nickname || '微信用户',
-    avatar: doc.avatar || 'https://dummyimage.com/100x100/d9c5b2/5f4633&text=%E5%BE%AE',
-    wechatBound: !!doc.wechatBound,
-    phoneBound: !!doc.phoneBound,
-    profileInitialized: !!doc.profileInitialized,
-    intro: doc.intro || '待完善档案',
-    lastActiveAt: doc.lastActiveAt || '',
-    classIds: Array.isArray(doc.classIds) ? doc.classIds : [],
-    privacy: {
-      ...defaultPrivacy(),
-      ...(doc.privacy || {}),
-    },
-  };
+  return `${phone.slice(0, 3)}****${phone.slice(-4)}`;
+}
+
+function normalizePrivacy(partial = {}) {
+  const next = {};
+
+  if (Object.prototype.hasOwnProperty.call(partial, 'showAvatar')) {
+    next.showAvatar = !!partial.showAvatar;
+  }
+  if (Object.prototype.hasOwnProperty.call(partial, 'showContact')) {
+    next.showContact = !!partial.showContact;
+  }
+  if (Object.prototype.hasOwnProperty.call(partial, 'reviewerAvailable')) {
+    next.reviewerAvailable = !!partial.reviewerAvailable;
+  }
+  if (Object.prototype.hasOwnProperty.call(partial, 'crossClassScope')) {
+    const scope = String(partial.crossClassScope || '').trim();
+    if (ALLOWED_CROSS_CLASS_SCOPES.has(scope)) {
+      next.crossClassScope = scope;
+    }
+  }
+
+  return next;
 }
 
 function buildSession(user) {
@@ -123,43 +125,97 @@ function buildSession(user) {
       lastLoginAt: '',
     };
   }
+
+  let loginStatus = 'anonymous';
+  if (user.wechatBound && !user.phoneBound) {
+    loginStatus = 'wechat_logged_in';
+  } else if (user.wechatBound && user.phoneBound && !user.profileInitialized) {
+    loginStatus = 'phone_bound';
+  } else if (user.wechatBound && user.phoneBound && user.profileInitialized) {
+    loginStatus = 'profile_ready';
+  }
+
+  let profileStatus = 'missing';
+  if (user.wechatBound && !user.profileInitialized) {
+    profileStatus = 'initializing';
+  }
+  if (user.profileInitialized) {
+    profileStatus = 'ready';
+  }
+
   return {
-    loginStatus: !user.wechatBound
-      ? 'anonymous'
-      : !user.phoneBound
-        ? 'wechat_logged_in'
-        : !user.profileInitialized
-          ? 'phone_bound'
-          : 'profile_ready',
-    profileStatus: user.profileInitialized ? 'ready' : 'missing',
+    loginStatus,
+    profileStatus,
     wechatBound: !!user.wechatBound,
     phoneBound: !!user.phoneBound,
     initialized: !!user.profileInitialized,
-    lastLoginAt: user.lastLoginAt || user.lastActiveAt || '',
+    lastLoginAt: user.lastLoginAt || '',
   };
 }
 
-function uniqRoles(roles) {
-  return roles.filter((role, index) => roles.indexOf(role) === index);
+function mapUser(doc) {
+  if (!doc) {
+    return undefined;
+  }
+  return {
+    id: doc._id,
+    realName: doc.realName || '微信用户',
+    nickname: doc.nickname || '微信用户',
+    avatar: doc.avatar || '',
+    wechatBound: !!doc.wechatBound,
+    phoneBound: !!doc.phoneBound,
+    profileInitialized: !!doc.profileInitialized,
+    intro: doc.intro || '待完善档案',
+    lastActiveAt: doc.lastActiveAt || '',
+    classIds: Array.isArray(doc.classIds) ? doc.classIds : [],
+    privacy: {
+      ...defaultPrivacy(),
+      ...(doc.privacy || {}),
+    },
+  };
 }
 
-function isProfileReady(session) {
-  return session.profileStatus === 'ready';
+function uniq(items) {
+  return Array.from(new Set((items || []).filter(Boolean)));
 }
 
 function isVerifiedMemberRole(role) {
   return ['member', 'founder', 'reviewer'].includes(role);
 }
 
-async function safeAdd(db, collectionName, data) {
-  try {
-    await db.collection(collectionName).add({ data });
-  } catch (error) {
-    console.warn(`${collectionName} add skipped`, error);
-  }
+function canUseCrossClass(actingRole, session) {
+  return isVerifiedMemberRole(actingRole) && session.profileStatus === 'ready';
 }
 
-async function loadClassIds(db, userId) {
+function canReview(params) {
+  const actingRole = params.actingRole;
+  const reviewerAvailable = !!params.reviewerAvailable;
+  const session = params.session;
+  const classStatus = params.classStatus;
+  const roleAllowed = ['founder', 'reviewer'].includes(actingRole);
+  const classAllowed = !classStatus || classStatus === 'active';
+  return roleAllowed && reviewerAvailable && session.profileStatus === 'ready' && classAllowed;
+}
+
+function canManageGovernance(actingRole, session) {
+  return ['founder', 'reviewer'].includes(actingRole) && session.profileStatus === 'ready';
+}
+
+function normalizeActingRole(actingRole, actualRoles) {
+  const role = String(actingRole || '').trim();
+  if (ALLOWED_USER_ROLES.has(role)) {
+    return role;
+  }
+  if (actualRoles.includes('member')) {
+    return 'member';
+  }
+  return actualRoles[0] || 'guest';
+}
+
+async function loadVerifiedMemberships(db, userId) {
+  if (!userId) {
+    return [];
+  }
   const result = await db
     .collection(COLLECTIONS.memberships)
     .where({
@@ -168,286 +224,308 @@ async function loadClassIds(db, userId) {
     })
     .limit(100)
     .get();
-  return Array.from(new Set((result.data || []).map((item) => item.classId).filter(Boolean)));
+  return result.data || [];
 }
 
-async function ensureUserDoc(db, userId, patch = {}) {
-  const timestamp = nowIso();
+async function ensureUserDocByOpenId(db, openid) {
+  if (!openid) {
+    return undefined;
+  }
+
+  const currentTime = nowIso();
+
   try {
-    const result = await db.collection(COLLECTIONS.users).doc(userId).get();
+    const result = await db.collection(COLLECTIONS.users).doc(openid).get();
     const existing = result.data || {};
-    const nextData = {
-      ...existing,
-      ...patch,
-      openid: existing.openid || userId,
+    const memberships = await loadVerifiedMemberships(db, openid);
+    const classIds = uniq(memberships.map((item) => item.classId));
+    const next = {
+      openid,
       status: existing.status || 'active',
+      realName: existing.realName || '微信用户',
+      nickname: existing.nickname || '微信用户',
+      avatar: existing.avatar || '',
+      intro: existing.intro || '待完善档案',
+      wechatBound: existing.wechatBound !== false,
+      phoneBound: !!existing.phoneBound,
+      phoneMasked: existing.phoneMasked || '',
+      phoneTestValue: existing.phoneTestValue || '',
+      profileInitialized: !!existing.profileInitialized,
       privacy: {
         ...defaultPrivacy(),
         ...(existing.privacy || {}),
-        ...(patch.privacy || {}),
       },
-      lastActiveAt: patch.lastActiveAt || timestamp,
-      lastLoginAt: patch.lastLoginAt || existing.lastLoginAt || timestamp,
-      updatedAt: timestamp,
+      classIds,
+      lastLoginAt: existing.lastLoginAt || currentTime,
+      lastActiveAt: currentTime,
+      createdAt: existing.createdAt || currentTime,
+      updatedAt: currentTime,
     };
-    await db.collection(COLLECTIONS.users).doc(userId).update({ data: nextData });
+    await db.collection(COLLECTIONS.users).doc(openid).update({ data: next });
     return {
-      _id: userId,
-      ...nextData,
+      _id: openid,
+      ...next,
     };
   } catch (error) {
     const created = {
-      openid: userId,
+      openid,
       status: 'active',
       realName: '微信用户',
       nickname: '微信用户',
-      avatar: 'https://dummyimage.com/100x100/d9c5b2/5f4633&text=%E5%BE%AE',
+      avatar: '',
+      intro: '待完善档案',
       wechatBound: true,
       phoneBound: false,
+      phoneMasked: '',
+      phoneTestValue: '',
       profileInitialized: false,
-      intro: '待完善档案',
-      classIds: [],
       privacy: defaultPrivacy(),
-      createdAt: timestamp,
-      updatedAt: timestamp,
-      lastActiveAt: timestamp,
-      lastLoginAt: timestamp,
-      ...patch,
-      privacy: {
-        ...defaultPrivacy(),
-        ...((patch && patch.privacy) || {}),
-      },
+      classIds: [],
+      lastLoginAt: currentTime,
+      lastActiveAt: currentTime,
+      createdAt: currentTime,
+      updatedAt: currentTime,
     };
-    await db.collection(COLLECTIONS.users).doc(userId).set({ data: created });
+    await db.collection(COLLECTIONS.users).doc(openid).set({ data: created });
     return {
-      _id: userId,
+      _id: openid,
       ...created,
     };
   }
 }
 
-async function syncUser(db, userDoc) {
-  const classIds = await loadClassIds(db, userDoc._id);
-  const nextDoc = {
-    ...userDoc,
-    classIds,
-  };
-  await db.collection(COLLECTIONS.users).doc(userDoc._id).update({
-    data: {
-      classIds,
-      updatedAt: nowIso(),
-    },
-  });
-  return nextDoc;
-}
-
-async function getCurrentUserDoc(db) {
-  const openid = getOpenId();
-  if (!openid) {
-    throw new Error('missing openid');
+async function loadClassGroup(db, classId) {
+  if (!classId) {
+    return undefined;
   }
-  const ensured = await ensureUserDoc(db, openid, {
-    openid,
-    wechatBound: true,
-    status: 'active',
-    lastLoginAt: nowIso(),
-  });
-  return syncUser(db, ensured);
+  try {
+    const result = await db.collection(COLLECTIONS.classGroups).doc(classId).get();
+    return {
+      _id: classId,
+      ...(result.data || {}),
+    };
+  } catch (error) {
+    return undefined;
+  }
 }
 
 async function handleGetSession() {
-  const db = getDb();
-  const userDoc = await getCurrentUserDoc(db);
-  return ok(buildSession(mapUser(userDoc)));
-}
-
-async function handleInitializeProfile() {
-  const db = getDb();
   const openid = getOpenId();
-  const timestamp = nowIso();
-  const userDoc = await ensureUserDoc(db, openid, {
-    openid,
-    wechatBound: true,
-    status: 'active',
-    profileInitialized: true,
-    lastActiveAt: timestamp,
-    lastLoginAt: timestamp,
-    nickname: '微信用户',
-    realName: '微信用户',
-    intro: '档案已初始化，待补充更多线索。',
-  });
-  const synced = await syncUser(db, userDoc);
-  const user = mapUser(synced);
-  return ok({ user, session: buildSession(user) });
+  if (!openid) {
+    return ok(buildSession(undefined));
+  }
+  const db = getDb();
+  const user = await ensureUserDocByOpenId(db, openid);
+  return ok(buildSession(user));
 }
 
 async function handleLoginWithWechat() {
-  const db = getDb();
   const openid = getOpenId();
-  const timestamp = nowIso();
-  const userDoc = await ensureUserDoc(db, openid, {
-    openid,
+  if (!openid) {
+    return fail('缺少微信身份，无法完成登录', 'UNAUTHORIZED');
+  }
+  const db = getDb();
+  const user = await ensureUserDocByOpenId(db, openid);
+  const currentTime = nowIso();
+  const next = {
     wechatBound: true,
-    status: 'active',
-    lastActiveAt: timestamp,
-    lastLoginAt: timestamp,
-  });
-  const user = mapUser(await syncUser(db, userDoc));
-  return ok(buildSession(user));
+    lastLoginAt: currentTime,
+    lastActiveAt: currentTime,
+    updatedAt: currentTime,
+  };
+  await db.collection(COLLECTIONS.users).doc(openid).update({ data: next });
+  return ok(
+    buildSession({
+      ...user,
+      ...next,
+    }),
+  );
 }
 
 async function handleBindPhoneNumber(event) {
-  const db = getDb();
   const openid = getOpenId();
-  const timestamp = nowIso();
-  const phoneNumber = String(event.phoneNumber || '').trim();
-  const phoneMasked = phoneNumber ? `${phoneNumber.slice(0, 3)}****${phoneNumber.slice(-4)}` : undefined;
-  const userDoc = await ensureUserDoc(db, openid, {
-    openid,
-    wechatBound: true,
-    status: 'active',
+  if (!openid) {
+    return fail('缺少微信身份，无法绑定手机号', 'UNAUTHORIZED');
+  }
+  const phone = sanitizePhone(event.phoneNumber);
+  if (!phone) {
+    return fail('请提供手机号（当前为测试态绑定）', 'BAD_REQUEST');
+  }
+
+  const db = getDb();
+  const user = await ensureUserDocByOpenId(db, openid);
+  const currentTime = nowIso();
+  const next = {
     phoneBound: true,
-    phoneMasked,
-    lastActiveAt: timestamp,
-    lastLoginAt: timestamp,
-  });
-  const user = mapUser(await syncUser(db, userDoc));
-  return ok(buildSession(user));
+    phoneMasked: maskPhone(phone),
+    phoneTestValue: phone,
+    lastActiveAt: currentTime,
+    updatedAt: currentTime,
+  };
+  await db.collection(COLLECTIONS.users).doc(openid).update({ data: next });
+  return ok(
+    buildSession({
+      ...user,
+      ...next,
+    }),
+    ['Phone binding is currently in test mode; replace client-passed phoneNumber with trusted WeChat phone capability later.'],
+  );
 }
 
-async function handleGetCurrentIdentity(event) {
+async function handleInitializeProfile(event) {
+  const openid = getOpenId();
+  if (!openid) {
+    return fail('缺少微信身份，无法初始化档案', 'UNAUTHORIZED');
+  }
+
   const db = getDb();
-  const userDoc = await getCurrentUserDoc(db);
-  const user = mapUser(userDoc);
-  const session = buildSession(user);
-  const actingRole = String(event.actingRole || 'guest');
-  const classId = String(event.selectedClassId || '').trim();
+  const user = await ensureUserDocByOpenId(db, openid);
+  if (!user.phoneBound) {
+    return fail('请先完成手机号绑定，再初始化档案', 'BAD_REQUEST');
+  }
+  const currentTime = nowIso();
+  const next = {
+    realName: sanitizeString(event.realName, user.realName || '微信用户'),
+    nickname: sanitizeString(event.nickname, user.nickname || '微信用户'),
+    avatar: sanitizeString(event.avatar, user.avatar || ''),
+    intro: sanitizeString(event.intro, user.intro || '待完善档案'),
+    profileInitialized: true,
+    lastActiveAt: currentTime,
+    updatedAt: currentTime,
+  };
+  await db.collection(COLLECTIONS.users).doc(openid).update({ data: next });
 
-  let classGroup;
-  if (classId) {
-    try {
-      const classResult = await db.collection(COLLECTIONS.classGroups).doc(classId).get();
-      classGroup = classResult.data;
-    } catch (error) {
-      classGroup = undefined;
-    }
-  }
+  const updatedUser = {
+    ...user,
+    ...next,
+  };
 
-  const membershipResult = classId
-    ? await db
-        .collection(COLLECTIONS.memberships)
-        .where({
-          classId,
-          userId: user.id,
-          verifiedStatus: 'verified',
-        })
-        .limit(1)
-        .get()
-    : { data: [] };
-  const membership = membershipResult.data && membershipResult.data.length ? membershipResult.data[0] : undefined;
-
-  const roles = [];
-  if (membership) {
-    roles.push('member');
-  }
-  if (classGroup && Array.isArray(classGroup.founderIds) && classGroup.founderIds.includes(user.id)) {
-    roles.push('founder');
-  }
-  if (classGroup && Array.isArray(classGroup.reviewerIds) && classGroup.reviewerIds.includes(user.id)) {
-    roles.push('reviewer');
-  }
-  if (!roles.length && actingRole === 'applicant') {
-    roles.push('applicant');
-  }
-  if (!roles.length) {
-    roles.push('guest');
-  }
-
-  const actualRoles = uniqRoles(roles);
-  const effectiveActingRole = actualRoles.includes(actingRole) ? actingRole : actualRoles[0] || 'guest';
-  const hasVerifiedMemberRole = actualRoles.some((role) => isVerifiedMemberRole(role));
-  const hasReviewRole = actualRoles.some((role) => ['founder', 'reviewer'].includes(role));
   return ok({
-    userId: user.id,
-    classId,
-    actingRole: effectiveActingRole,
-    actualRoles,
-    isClassMember: hasVerifiedMemberRole,
-    isFounder: actualRoles.includes('founder'),
-    isReviewer: actualRoles.includes('reviewer'),
-    canUseCrossClass: hasVerifiedMemberRole && isProfileReady(session),
-    canReview:
-      hasReviewRole &&
-      user.privacy.reviewerAvailable &&
-      isProfileReady(session) &&
-      (!classGroup || classGroup.status === 'active'),
-    canManageGovernance: hasReviewRole && isProfileReady(session),
-    phoneBound: !!user.phoneBound,
-    profileReady: isProfileReady(session),
+    user: mapUser(updatedUser),
+    session: buildSession(updatedUser),
   });
 }
 
 async function handleUpdatePrivacySettings(event) {
-  const db = getDb();
   const openid = getOpenId();
-  const partial = event.partial && typeof event.partial === 'object' ? sanitizePrivacyPatch(event.partial) : {};
-  const current = await getCurrentUserDoc(db);
-  const privacy = {
-    ...defaultPrivacy(),
-    ...((current && current.privacy) || {}),
-    ...partial,
-  };
-  const updated = await ensureUserDoc(db, openid, {
-    privacy,
-    wechatBound: true,
-    lastActiveAt: nowIso(),
-  });
-  const synced = await syncUser(db, updated);
-
-  if (event.selectedClassId) {
-    await safeAdd(db, COLLECTIONS.auditLogs, {
-      classId: String(event.selectedClassId),
-      operatorId: openid,
-      actionType: 'privacy_settings_updated',
-      targetId: openid,
-      detail: '更新隐私与审核可用性设置',
-      createdAt: nowIso(),
-    });
+  if (!openid) {
+    return fail('缺少微信身份，无法更新隐私设置', 'UNAUTHORIZED');
   }
 
-  return ok(mapUser(synced));
+  const db = getDb();
+  const user = await ensureUserDocByOpenId(db, openid);
+  const partial = normalizePrivacy(event.partial || {});
+  const nextPrivacy = {
+    ...defaultPrivacy(),
+    ...(user.privacy || {}),
+    ...partial,
+  };
+  const currentTime = nowIso();
+  await db.collection(COLLECTIONS.users).doc(openid).update({
+    data: {
+      privacy: nextPrivacy,
+      lastActiveAt: currentTime,
+      updatedAt: currentTime,
+    },
+  });
+
+  return ok(
+    mapUser({
+      ...user,
+      privacy: nextPrivacy,
+      lastActiveAt: currentTime,
+      updatedAt: currentTime,
+    }),
+  );
+}
+
+async function handleGetCurrentIdentity(event) {
+  const openid = getOpenId();
+  if (!openid) {
+    return fail('缺少微信身份，无法读取当前身份', 'UNAUTHORIZED');
+  }
+
+  const db = getDb();
+  const user = await ensureUserDocByOpenId(db, openid);
+  const session = buildSession(user);
+  const selectedClassId = sanitizeString(event.selectedClassId);
+  const memberships = await loadVerifiedMemberships(db, openid);
+  const classMembership = memberships.find((item) => item.classId === selectedClassId);
+  const classGroup = await loadClassGroup(db, selectedClassId);
+
+  const actualRoles = [];
+  if (classMembership) {
+    actualRoles.push('member');
+  }
+  if (classGroup && Array.isArray(classGroup.founderIds) && classGroup.founderIds.includes(openid)) {
+    actualRoles.push('founder');
+  }
+  if (classGroup && Array.isArray(classGroup.reviewerIds) && classGroup.reviewerIds.includes(openid)) {
+    actualRoles.push('reviewer');
+  }
+  if (!actualRoles.length && String(event.actingRole || '') === 'applicant') {
+    actualRoles.push('applicant');
+  }
+  if (!actualRoles.length) {
+    actualRoles.push('guest');
+  }
+
+  const uniqueRoles = uniq(actualRoles);
+  const actingRole = normalizeActingRole(event.actingRole, uniqueRoles);
+
+  return ok({
+    userId: openid,
+    classId: selectedClassId,
+    actingRole,
+    actualRoles: uniqueRoles,
+    isClassMember: uniqueRoles.some((role) => ['member', 'founder', 'reviewer'].includes(role)),
+    isFounder: uniqueRoles.includes('founder'),
+    isReviewer: uniqueRoles.includes('reviewer'),
+    canUseCrossClass: canUseCrossClass(actingRole, session),
+    canReview: canReview({
+      actingRole,
+      reviewerAvailable: user.privacy && user.privacy.reviewerAvailable,
+      session,
+      classStatus: classGroup && classGroup.status,
+    }),
+    canManageGovernance: canManageGovernance(actingRole, session),
+    phoneBound: !!user.phoneBound,
+    profileReady: session.profileStatus === 'ready',
+  });
 }
 
 exports.main = async (event = {}) => {
   try {
     const action = event.action || 'getSession';
+
     if (action === 'getSession') {
-      return await handleGetSession();
-    }
-    if (action === 'initializeProfile') {
-      return await handleInitializeProfile();
+      return await handleGetSession(event);
     }
     if (action === 'loginWithWechat') {
-      return await handleLoginWithWechat();
+      return await handleLoginWithWechat(event);
     }
     if (action === 'bindPhoneNumber') {
       return await handleBindPhoneNumber(event);
     }
-    if (action === 'getCurrentIdentity') {
-      return await handleGetCurrentIdentity(event);
+    if (action === 'initializeProfile') {
+      return await handleInitializeProfile(event);
     }
     if (action === 'updatePrivacySettings') {
       return await handleUpdatePrivacySettings(event);
     }
+    if (action === 'getCurrentIdentity') {
+      return await handleGetCurrentIdentity(event);
+    }
+
     return fail('不支持的 auth action', 'BAD_REQUEST', {
       action,
       supportedActions: [
         'getSession',
-        'initializeProfile',
         'loginWithWechat',
         'bindPhoneNumber',
-        'getCurrentIdentity',
+        'initializeProfile',
         'updatePrivacySettings',
+        'getCurrentIdentity',
       ],
     });
   } catch (error) {
