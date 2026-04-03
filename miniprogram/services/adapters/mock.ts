@@ -42,8 +42,14 @@ import {
 import { canReviewRequests } from '../../guards/access';
 import { selectCurrentIdentity } from '../../selectors/auth';
 import { anchorLabel } from '../../utils/format';
-import { maskName } from '../../utils/privacy';
+import { maskName, scopeLabel } from '../../utils/privacy';
 import { ServiceAdapter } from './base';
+
+const CONTACT_DUPLICATE_COOLDOWN_HOURS = 72;
+const CONTACT_RATE_LIMIT_WINDOW_MINUTES = 10;
+const CONTACT_RATE_LIMIT_MAX_IN_WINDOW = 3;
+const CONTACT_DAILY_LIMIT = 10;
+const CROSS_CLASS_NEARBY_YEAR_DELTA = 2;
 
 function asyncResult<T>(factory: () => ApiResult<T>): Promise<ApiResult<T>> {
   return new Promise((resolve) => {
@@ -191,7 +197,7 @@ function syncCrossClassLeadForUser(user: User) {
   }
   const lead = crossClassLeads.find((item) => item.targetUserId === user.id);
   const acceptsCrossClass = user.privacy.showContact && user.privacy.crossClassScope !== 'closed';
-  const nextTags = acceptsCrossClass ? ['开放联系申请', '受接收范围限制'] : ['当前关闭跨班申请'];
+  const nextTags = getCrossClassLeadTags({ user, classGroup });
   if (lead) {
     lead.schoolId = classGroup.schoolId;
     lead.regionId = classGroup.regionId;
@@ -260,6 +266,94 @@ function collectRegionScopeIds(regionId: string): Set<string> {
   }
 
   return ids;
+}
+
+function getClassGroupById(classId?: string): ClassGroup | undefined {
+  if (!classId) {
+    return undefined;
+  }
+  return classGroups.find((item) => item.id === classId);
+}
+
+function getUserPrimaryClass(user?: User): ClassGroup | undefined {
+  if (!user?.classIds.length) {
+    return undefined;
+  }
+  return user.classIds.map((classId) => getClassGroupById(classId)).find((item): item is ClassGroup => !!item);
+}
+
+function parseTime(value: string): number {
+  const parsed = new Date(value).getTime();
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function isWithinHours(value: string, hours: number): boolean {
+  const timestamp = parseTime(value);
+  if (!timestamp) {
+    return false;
+  }
+  return Date.now() - timestamp < hours * 60 * 60 * 1000;
+}
+
+function isWithinMinutes(value: string, minutes: number): boolean {
+  const timestamp = parseTime(value);
+  if (!timestamp) {
+    return false;
+  }
+  return Date.now() - timestamp < minutes * 60 * 1000;
+}
+
+function canReachByScope(params: {
+  requester: User;
+  target: User;
+  sourceClass?: ClassGroup;
+  targetClass?: ClassGroup;
+}): boolean {
+  const { requester, target, sourceClass, targetClass } = params;
+  if (!requester.profileInitialized || !target.profileInitialized || !sourceClass || !targetClass) {
+    return false;
+  }
+  if (!target.privacy.showContact || target.privacy.crossClassScope === 'closed') {
+    return false;
+  }
+
+  switch (target.privacy.crossClassScope) {
+    case 'same_school':
+      return sourceClass.schoolId === targetClass.schoolId;
+    case 'same_region':
+      return sourceClass.regionId === targetClass.regionId;
+    case 'nearby_years':
+      return (
+        sourceClass.schoolId === targetClass.schoolId &&
+        Math.abs(sourceClass.anchorYear - targetClass.anchorYear) <= CROSS_CLASS_NEARBY_YEAR_DELTA
+      );
+    case 'all_verified':
+      return true;
+    default:
+      return false;
+  }
+}
+
+function getContactCooldownRecord(fromUserId: string, toUserId: string): ContactRequest | undefined {
+  return contactRequests.find(
+    (item) =>
+      item.fromUserId === fromUserId &&
+      item.toUserId === toUserId &&
+      item.status !== 'approved' &&
+      isWithinHours(item.createdAt, CONTACT_DUPLICATE_COOLDOWN_HOURS),
+  );
+}
+
+function getRecentContactRequests(fromUserId: string): ContactRequest[] {
+  return contactRequests.filter((item) => item.fromUserId === fromUserId);
+}
+
+function getCrossClassLeadTags(params: { user: User; classGroup?: ClassGroup }): string[] {
+  const { user, classGroup } = params;
+  if (!user.privacy.showContact || user.privacy.crossClassScope === 'closed') {
+    return ['当前关闭跨班申请'];
+  }
+  return [classGroup ? classGroup.displayName : '班级待补全', scopeLabel(user.privacy.crossClassScope), '可接收联系申请'];
 }
 
 export const mockAdapter: ServiceAdapter = {
@@ -777,13 +871,37 @@ export const mockAdapter: ServiceAdapter = {
   crossClass: {
     search(keyword, schoolId) {
       return asyncResult(() => {
+        const state = appStore.getState();
+        const currentUser = ensureCurrentUser();
+        const sourceClass = getClassGroupById(state.selectedClassId);
+        const identity = selectCurrentIdentity({
+          state,
+          user: currentUser,
+          classGroup: sourceClass,
+          memberships,
+        });
+        if (!identity.canUseCrossClass || !identity.isClassMember || !sourceClass) {
+          return fail('当前身份暂不支持跨班找人，请先完成认证并切换到已认证班级身份', 'FORBIDDEN', []);
+        }
         const normalized = keyword.trim();
-        const result = crossClassLeads.filter(
-          (item) =>
+        const result = crossClassLeads.filter((item) => {
+          const targetUser = users.find((user) => user.id === item.targetUserId);
+          if (!targetUser) {
+            return false;
+          }
+          return (
             item.schoolId === schoolId &&
             item.acceptsCrossClass &&
-            (!normalized || item.classHint.includes(normalized) || item.maskedName.includes(normalized)),
-        );
+            item.targetUserId !== currentUser.id &&
+            canReachByScope({
+              requester: currentUser,
+              target: targetUser,
+              sourceClass,
+              targetClass: getUserPrimaryClass(targetUser),
+            }) &&
+            (!normalized || item.classHint.includes(normalized) || item.maskedName.includes(normalized))
+          );
+        });
         return ok(result);
       });
     },
@@ -821,7 +939,17 @@ export const mockAdapter: ServiceAdapter = {
         }
         if (payload.requestType === 'cross_class') {
           const lead = crossClassLeads.find((item) => item.targetUserId === payload.toUserId);
-          if (!lead || !lead.acceptsCrossClass) {
+          const targetClass = getUserPrimaryClass(targetUser);
+          if (
+            !lead ||
+            !lead.acceptsCrossClass ||
+            !canReachByScope({
+              requester: currentUser,
+              target: targetUser,
+              sourceClass: classGroup,
+              targetClass,
+            })
+          ) {
             return fail('目标用户当前未开放跨班联系', 'FORBIDDEN', undefined);
           }
         }
@@ -835,6 +963,27 @@ export const mockAdapter: ServiceAdapter = {
         );
         if (duplicatePending) {
           return fail('你已发送过待处理联系申请，请勿重复提交', 'BAD_REQUEST', duplicatePending);
+        }
+        const cooldownRecord = getContactCooldownRecord(currentUser.id, payload.toUserId);
+        if (cooldownRecord) {
+          return fail(
+            `你最近已向该用户发起过联系申请，请在 ${CONTACT_DUPLICATE_COOLDOWN_HOURS} 小时冷却后再试`,
+            'TOO_MANY_REQUESTS',
+            cooldownRecord,
+          );
+        }
+        const recentRequests = getRecentContactRequests(currentUser.id);
+        const recentWindowCount = recentRequests.filter((item) => isWithinMinutes(item.createdAt, CONTACT_RATE_LIMIT_WINDOW_MINUTES)).length;
+        if (recentWindowCount >= CONTACT_RATE_LIMIT_MAX_IN_WINDOW) {
+          return fail(
+            `联系申请过于频繁，请稍后再试（${CONTACT_RATE_LIMIT_WINDOW_MINUTES} 分钟内最多 ${CONTACT_RATE_LIMIT_MAX_IN_WINDOW} 次）`,
+            'RATE_LIMITED',
+            undefined,
+          );
+        }
+        const recentDailyCount = recentRequests.filter((item) => isWithinHours(item.createdAt, 24)).length;
+        if (recentDailyCount >= CONTACT_DAILY_LIMIT) {
+          return fail(`今日联系申请次数已达上限（${CONTACT_DAILY_LIMIT} 次）`, 'RATE_LIMITED', undefined);
         }
         const item: ContactRequest = {
           id: makeId('contact'),
