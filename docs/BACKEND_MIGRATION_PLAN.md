@@ -18,7 +18,25 @@
 - 已有 `auth / user / school / classGroup / founderInvite / joinRequest` 云函数骨架
 - 本轮已优先打通：`school.create`、`classGroup.create`、`classGroup.activate`、`joinRequest.submit`、`joinRequest.review`
 - 备案相关任务后置：手机号绑定、图片上传、正式对外发布准备
-- `CLOUD_ENV_ID` 仍需在真实环境中手工填写，不能在仓库里写死
+- 当前默认数据源应保持 `mock`，待云函数部署完成后再切换 `cloud`
+- `CLOUD_ENV_ID` 已配置后，仍需在微信开发者工具中完成云函数上传部署
+
+### 云函数部署清单（短版）
+1. 在微信开发者工具中右键分别上传并部署：
+   - `cloudfunctions/auth`
+   - `cloudfunctions/user`
+   - `cloudfunctions/school`
+   - `cloudfunctions/classGroup`
+   - `cloudfunctions/founderInvite`
+   - `cloudfunctions/joinRequest`
+2. 部署后确认云端已可见同名函数，不再是空列表
+3. 先验证 P0 集合会自动产生或可正常写入：
+   - `users`
+   - `schools`
+   - `classGroups`
+   - `memberships`
+   - `joinRequests`
+4. 最后再把运行模式切到 `cloud` 做第一轮联调
 
 ## 结论
 
