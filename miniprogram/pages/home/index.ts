@@ -27,6 +27,13 @@ const quickEntries = [
   { title: '误建反馈', desc: '学校 / 班级纠错入口', route: ROUTES.feedback },
 ];
 
+function withFallback<T>(promise: Promise<T>, fallback: T): Promise<T> {
+  return promise.catch((error) => {
+    console.warn('home onShow fallback:', error);
+    return fallback;
+  });
+}
+
 Page({
   data: {
     roleOptions: roleOptions.map((item) => item.label),
@@ -52,12 +59,29 @@ Page({
   async onShow() {
     const state = appStore.getState();
     const [user, mockUsers, trail, school, classGroup, notificationList] = await Promise.all([
-      userService.getCurrentUser(),
-      userService.listMockUsers(),
-      regionService.getRegionTrail(state.selectedRegionId),
-      schoolService.getById(state.selectedSchoolId),
-      classService.getById(state.selectedClassId),
-      notificationService.list(),
+      withFallback(userService.getCurrentUser(), {
+        id: state.currentUserId,
+        realName: '当前用户',
+        nickname: '当前用户',
+        avatar: '',
+        wechatBound: false,
+        phoneBound: false,
+        profileInitialized: false,
+        intro: '',
+        lastActiveAt: '',
+        classIds: [],
+        privacy: {
+          showAvatar: true,
+          showContact: false,
+          crossClassScope: 'closed',
+          reviewerAvailable: false,
+        },
+      }),
+      withFallback(userService.listMockUsers(), []),
+      withFallback(regionService.getRegionTrail(state.selectedRegionId), []),
+      withFallback(schoolService.getById(state.selectedSchoolId), undefined),
+      withFallback(classService.getById(state.selectedClassId), undefined),
+      withFallback(notificationService.list(), []),
     ]);
     const roleIndex = roleOptions.findIndex((item) => item.value === state.actingRole);
     const safeRoleIndex = roleIndex < 0 ? 0 : roleIndex;

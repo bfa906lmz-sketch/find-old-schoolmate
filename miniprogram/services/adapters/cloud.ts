@@ -35,7 +35,21 @@ async function callCloudFunction<T>(name: string, data: Record<string, unknown>)
     return (response.result || response) as ApiResult<T>;
   } catch (error) {
     console.warn(`cloud function ${name} failed`, error);
-    return undefined;
+    if (isFunctionNotFoundError(error)) {
+      return undefined;
+    }
+    return {
+      success: false,
+      data: null as unknown as T,
+      error: {
+        code: 'CLOUD_FUNCTION_ERROR',
+        message: error instanceof Error ? error.message : String(error),
+      },
+      meta: makeMeta({
+        fallbackToMock: false,
+        todo: [`Check cloud function ${name} logs and database permissions.`],
+      }),
+    };
   }
 }
 
@@ -44,6 +58,11 @@ function fallbackMeta(todo: string[]): ApiMeta {
     fallbackToMock: true,
     todo,
   });
+}
+
+function isFunctionNotFoundError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error || '');
+  return message.includes('FunctionName parameter could not be found') || message.includes('FUNCTION_NOT_FOUND');
 }
 
 function cloudUnavailableResult<T>(message: string, todo: string[] = []): ApiResult<T> {
@@ -508,12 +527,12 @@ export const cloudAdapter: ServiceAdapter = {
       const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.notification, {
         action: 'list',
       });
-      if (cloudResult) {
+      if (cloudResult?.success) {
         return cloudResult;
       }
       return {
         ...(await mockAdapter.notification.list()),
-        meta: fallbackMeta(['Notification list is still reading mock data because the notification cloud function is unavailable.']),
+        meta: fallbackMeta(['Notification list fell back to mock because the notification cloud function is unavailable or not yet deployed.']),
       };
     },
   },
