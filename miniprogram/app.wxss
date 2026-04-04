@@ -5,7 +5,7 @@
   --text-primary: #2e2a25;
   --text-secondary: #766e61;
   --text-muted: #9f9688;
-  --brand: #9e5b3f;
+  --brand: #7f3f26;
   --brand-soft: #f5e3da;
   --success: #2f7d4c;
   --success-soft: #e3f2e6;
@@ -63,9 +63,9 @@ page {
   gap: 16rpx;
 }
 
-.stack > * + * {
+/* .stack > * + * {
   margin-top: 16rpx;
-}
+} */
 
 .muted {
   color: var(--text-secondary);
@@ -119,17 +119,35 @@ page {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 76rpx;
+  min-height: 84rpx;
   padding: 0 28rpx;
   border-radius: 999rpx;
   font-size: 28rpx;
-  font-weight: 600;
+  font-weight: 700;
   box-sizing: border-box;
 }
 
 .button-primary {
-  background: var(--brand);
-  color: #fff7f2;
+  background: #7f3f26;
+  color: #ffffff;
+  border: 2rpx solid #6d321c;
+  box-shadow: 0 10rpx 24rpx rgba(110, 54, 28, 0.18);
+  line-height: 1.2;
+}
+
+.button-primary text,
+.button-primary view {
+  color: #ffffff;
+}
+
+.button-primary[disabled] {
+  opacity: 0.55;
+}
+
+.button-primary::after,
+.button-secondary::after,
+.button-danger::after {
+  border: none;
 }
 
 .button-secondary {
