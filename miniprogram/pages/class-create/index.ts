@@ -87,21 +87,28 @@ Page({
       return;
     }
 
-    const result = await classService.create({
-      schoolId: selectedSchoolId,
-      regionId: selectedRegionId,
-      anchorType: anchorTypeOptions[this.data.anchorTypeIndex].value,
-      anchorYear,
-      classNumber,
-      memoryHintsText: memoryHints.join('\n'),
-    });
-    if (result.duplicates.length) {
-      this.setData({ duplicates: result.duplicates });
-      wx.showToast({ title: '发现相似班级，建议优先复用', icon: 'none' });
-      return;
+    try {
+      const result = await classService.create({
+        schoolId: selectedSchoolId,
+        regionId: selectedRegionId,
+        anchorType: anchorTypeOptions[this.data.anchorTypeIndex].value,
+        anchorYear,
+        classNumber,
+        memoryHintsText: memoryHints.join('\n'),
+      });
+      const duplicates = Array.isArray(result?.duplicates) ? result.duplicates : [];
+      if (duplicates.length) {
+        this.setData({ duplicates });
+        wx.showToast({ title: '发现相似班级，建议优先复用', icon: 'none' });
+        return;
+      }
+      wx.showToast({ title: '班级已创建，进入待激活', icon: 'success' });
+      wx.redirectTo({ url: ROUTES.classPending });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '创建班级失败';
+      this.setData({ duplicates: [] });
+      wx.showToast({ title: message, icon: 'none' });
     }
-    wx.showToast({ title: '班级已创建，进入待激活', icon: 'success' });
-    wx.redirectTo({ url: ROUTES.classPending });
   },
 
   handleUseDuplicate(event: any) {
