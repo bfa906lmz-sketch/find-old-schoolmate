@@ -12,6 +12,7 @@ Page({
     acceptedInviteCount: 0,
     status: 'pending_activation',
     canInvite: false,
+    hasPendingFounderInvite: false,
     hasClass: false,
     tips: [] as string[],
     rules: [
@@ -35,6 +36,7 @@ Page({
         acceptedInviteCount: 0,
         status: 'pending_activation',
         canInvite: false,
+        hasPendingFounderInvite: false,
         hasClass: false,
         tips: ['请先从学校搜索页或创建班级页进入具体班级。'],
       });
@@ -48,9 +50,14 @@ Page({
       regionService.getRegionTrail(selectedRegionId),
     ]);
     const acceptedInviteCount = invites.filter((item) => item.status === 'accepted').length;
+    const hasPendingFounderInvite = invites.some(
+      (item) => item.status === 'pending' && item.inviteeUserId === currentUserId,
+    );
     const canInvite = classGroup.status !== 'active' && classGroup.founderIds.includes(currentUserId);
     const tips = classGroup.status === 'active'
       ? ['班级已满足双创始人确认，可继续进入班级内部页。']
+      : hasPendingFounderInvite
+        ? ['你已收到共同创始人邀请，可进入邀请页确认后完成激活。']
       : canInvite
         ? ['你当前是该班创始人，可继续邀请可信同班成员完成激活。']
         : ['你当前不是该班创始人，可先查看公开线索或等待现有创始人继续推进。'];
@@ -64,6 +71,7 @@ Page({
       acceptedInviteCount,
       status: classGroup.status,
       canInvite,
+      hasPendingFounderInvite,
       hasClass: true,
       tips,
     });

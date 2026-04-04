@@ -13,6 +13,7 @@ const COLLECTIONS = {
   founderInvites: 'founderInvites',
   classGroups: 'classGroups',
   memberships: 'memberships',
+  users: 'users',
   notifications: 'notifications',
   auditLogs: 'auditLogs',
 };
@@ -69,6 +70,18 @@ function uniqStrings(list) {
   return Array.from(new Set((Array.isArray(list) ? list : []).filter(Boolean).map((item) => String(item))));
 }
 
+function sanitizePhone(value) {
+  return String(value || '').replace(/\D+/g, '');
+}
+
+function maskPhone(value) {
+  const phone = sanitizePhone(value);
+  if (phone.length < 7) {
+    return '';
+  }
+  return `${phone.slice(0, 3)}****${phone.slice(-4)}`;
+}
+
 function mapFounderInvite(doc) {
   if (!doc) {
     return undefined;
@@ -78,8 +91,11 @@ function mapFounderInvite(doc) {
     classId: doc.classId,
     inviterId: doc.inviterId || '',
     inviteeName: doc.inviteeName || '',
+    inviteeUserId: doc.inviteeUserId || '',
+    inviteePhoneMasked: doc.inviteePhoneMasked || '',
     inviteeNote: doc.inviteeNote || '',
     status: doc.status || 'pending',
+    acceptedBy: doc.acceptedBy || '',
     createdAt: doc.createdAt || '',
   };
 }
@@ -144,7 +160,7 @@ async function activateClassIfReady(db, classDoc, secondFounderId, updatedAt) {
   await ensureMembership(db, {
     classId: classDoc._id,
     userId: secondFounderId,
-    role: 'reviewer',
+    role: 'founder',
     createdAt: updatedAt,
   });
 
@@ -188,14 +204,15 @@ async function handleCreate(event) {
   const db = getDb();
   const inviterId = getOpenId() || 'anonymous';
   const classId = String(event.classId || '').trim();
+  const inviteePhone = sanitizePhone(event.inviteePhone);
   const inviteeName = String(event.inviteeName || '').trim();
   const inviteeNote = String(event.inviteeNote || '').trim();
 
   if (!classId) {
     return fail('缺少班级信息', 'BAD_REQUEST');
   }
-  if (!inviteeName) {
-    return fail('请填写被邀请人', 'BAD_REQUEST');
+  if (!inviteePhone) {
+    return fail('请填写对方测试手机号', 'BAD_REQUEST');
   }
 
   let classDoc;
@@ -213,11 +230,22 @@ async function handleCreate(event) {
     return fail('仅创始人可发送共同创始人邀请', 'FORBIDDEN', { classId, inviterId });
   }
 
+  const inviteeResult = await db.collection(COLLECTIONS.users).where({ phoneTestValue: inviteePhone }).limit(1).get();
+  const inviteeDoc = inviteeResult.data && inviteeResult.data[0];
+  if (!inviteeDoc || !inviteeDoc._id) {
+    return fail('未找到对应手机号的用户，请确认对方已完成测试手机号绑定', 'NOT_FOUND', {
+      inviteePhoneMasked: maskPhone(inviteePhone),
+    });
+  }
+  if (inviteeDoc._id === inviterId) {
+    return fail('不能邀请自己成为第二创始人', 'BAD_REQUEST', { classId, inviterId });
+  }
+
   const duplicateResult = await db
     .collection(COLLECTIONS.founderInvites)
     .where({
       classId,
-      inviteeName,
+      inviteeUserId: inviteeDoc._id,
       status: 'pending',
     })
     .limit(1)
@@ -226,12 +254,15 @@ async function handleCreate(event) {
     return fail('该邀请对象已在待确认列表中', 'BAD_REQUEST', mapFounderInvite(duplicateResult.data[0]));
   }
 
+  const resolvedInviteeName = inviteeName || inviteeDoc.realName || `手机号尾号${inviteePhone.slice(-4)}`;
   const createdAt = nowIso();
   const addResult = await db.collection(COLLECTIONS.founderInvites).add({
     data: {
       classId,
       inviterId,
-      inviteeName,
+      inviteeName: resolvedInviteeName,
+      inviteeUserId: inviteeDoc._id,
+      inviteePhoneMasked: maskPhone(inviteePhone),
       inviteeNote,
       status: 'pending',
       createdAt,
@@ -242,7 +273,15 @@ async function handleCreate(event) {
   await safeAdd(db, COLLECTIONS.notifications, {
     toUserId: inviterId,
     title: '已发送共同创始人邀请',
-    content: `${classDoc.displayName} 已向 ${inviteeName} 发起确认邀请。`,
+    content: `${classDoc.displayName} 已向 ${resolvedInviteeName} 发起确认邀请。`,
+    category: 'activation',
+    read: false,
+    createdAt,
+  });
+  await safeAdd(db, COLLECTIONS.notifications, {
+    toUserId: inviteeDoc._id,
+    title: '收到共同创始人邀请',
+    content: `${classDoc.displayName} 邀请你确认成为共同创始人。`,
     category: 'activation',
     read: false,
     createdAt,
@@ -252,7 +291,7 @@ async function handleCreate(event) {
     operatorId: inviterId,
     actionType: 'founder_invite_created',
     targetId: addResult._id,
-    detail: `向 ${inviteeName} 发送共同创始人邀请`,
+    detail: `向 ${resolvedInviteeName} 发送共同创始人邀请`,
     createdAt,
   });
 
@@ -261,7 +300,9 @@ async function handleCreate(event) {
       _id: addResult._id,
       classId,
       inviterId,
-      inviteeName,
+      inviteeName: resolvedInviteeName,
+      inviteeUserId: inviteeDoc._id,
+      inviteePhoneMasked: maskPhone(inviteePhone),
       inviteeNote,
       status: 'pending',
       createdAt,
@@ -272,10 +313,13 @@ async function handleCreate(event) {
 async function handleAccept(event) {
   const db = getDb();
   const inviteId = String(event.inviteId || '').trim();
-  const acceptorId = String(event.acceptorId || '').trim() || getOpenId() || 'anonymous';
+  const acceptorId = getOpenId();
 
   if (!inviteId) {
     return fail('缺少邀请 id', 'BAD_REQUEST');
+  }
+  if (!acceptorId) {
+    return fail('缺少微信身份，无法确认邀请', 'UNAUTHORIZED');
   }
 
   let inviteDoc;
@@ -291,6 +335,12 @@ async function handleAccept(event) {
   }
   if (inviteDoc.status !== 'pending') {
     return fail('当前邀请状态不可确认', 'BAD_REQUEST', mapFounderInvite(inviteDoc));
+  }
+  if (!inviteDoc.inviteeUserId) {
+    return fail('该邀请来自旧版本流程，请由创始人重新发起新邀请', 'BAD_REQUEST', mapFounderInvite(inviteDoc));
+  }
+  if (inviteDoc.inviteeUserId !== acceptorId) {
+    return fail('只有被邀请人本人可确认该共同创始人邀请', 'FORBIDDEN', mapFounderInvite(inviteDoc));
   }
 
   let classDoc;
@@ -309,7 +359,7 @@ async function handleAccept(event) {
         updatedAt: nowIso(),
       },
     });
-    return ok(mapFounderInvite({ ...inviteDoc, _id: inviteId, status: 'accepted' }), [
+    return ok(mapFounderInvite({ ...inviteDoc, _id: inviteId, status: 'accepted', acceptedBy: acceptorId }), [
       'Invite accepted after class was already active; class state left unchanged.',
     ]);
   }
@@ -339,6 +389,7 @@ async function handleAccept(event) {
       ...inviteDoc,
       _id: inviteId,
       status: 'accepted',
+      acceptedBy: acceptorId,
     }),
   );
 }

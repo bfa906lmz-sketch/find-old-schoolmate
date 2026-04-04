@@ -4,7 +4,7 @@ export const founderInviteService = {
   listByClass(classId: string) {
     return runServiceCall((adapter) => adapter.founderInvite.listByClass(classId));
   },
-  create(payload: { classId: string; inviteeName: string; inviteeNote: string }) {
+  create(payload: { classId: string; inviteePhone: string; inviteeName?: string; inviteeNote: string }) {
     return runServiceCall((adapter) => adapter.founderInvite.create(payload));
   },
   accept(inviteId: string) {

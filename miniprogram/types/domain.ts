@@ -108,6 +108,9 @@ export interface FounderInvite {
   classId: string;
   inviterId: string;
   inviteeName: string;
+  inviteeUserId?: string;
+  inviteePhoneMasked?: string;
+  acceptedBy?: string;
   inviteeNote: string;
   status: InviteStatus;
   createdAt: string;

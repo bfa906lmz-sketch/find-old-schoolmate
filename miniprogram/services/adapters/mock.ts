@@ -641,28 +641,34 @@ export const mockAdapter: ServiceAdapter = {
         if (classGroup.status === 'active') {
           return fail('班级已激活，无需继续发送创始人邀请', 'BAD_REQUEST', undefined);
         }
+        const inviteeUser =
+          users.find((item: any) => String(item.phoneTestValue || '') === String(payload.inviteePhone || '').trim()) ||
+          users.find((item) => item.realName === String(payload.inviteeName || '').trim());
+        if (!inviteeUser) {
+          return fail('未找到对应手机号的用户，请确认对方已完成测试手机号绑定', 'NOT_FOUND', undefined);
+        }
         const duplicateInvite = founderInvites.find(
-          (item) =>
-            item.classId === payload.classId &&
-            item.status === 'pending' &&
-            item.inviteeName.trim() === payload.inviteeName.trim(),
+          (item) => item.classId === payload.classId && item.status === 'pending' && item.inviteeUserId === inviteeUser.id,
         );
         if (duplicateInvite) {
           return fail('该邀请对象已在待确认列表中', 'BAD_REQUEST', undefined);
         }
+        const phone = String(payload.inviteePhone || '').trim();
         const item: FounderInvite = {
           id: makeId('invite'),
           classId: payload.classId,
           inviterId: appStore.getState().currentUserId,
           status: 'pending',
           createdAt: new Date().toISOString(),
-          inviteeName: payload.inviteeName,
+          inviteeName: String(payload.inviteeName || '').trim() || inviteeUser.realName,
+          inviteeUserId: inviteeUser.id,
+          inviteePhoneMasked: phone ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : '',
           inviteeNote: payload.inviteeNote,
         };
         founderInvites.unshift(item);
         pushNotification({
           title: '已发送共同创始人邀请',
-          content: `${classGroup.displayName} 已向 ${payload.inviteeName} 发起确认邀请。`,
+          content: `${classGroup.displayName} 已向 ${item.inviteeName} 发起确认邀请。`,
           category: 'activation',
           read: false,
         });
@@ -675,8 +681,11 @@ export const mockAdapter: ServiceAdapter = {
         if (!item) {
           return fail('未找到邀请记录', 'NOT_FOUND', undefined);
         }
+        if (item.inviteeUserId && item.inviteeUserId !== appStore.getState().currentUserId) {
+          return fail('只有被邀请人本人可确认该共同创始人邀请', 'FORBIDDEN', undefined);
+        }
         item.status = 'accepted';
-        const secondFounder = users.find((user) => user.realName === item.inviteeName)?.id || 'u-chenyan';
+        const secondFounder = item.inviteeUserId || users.find((user) => user.realName === item.inviteeName)?.id || 'u-chenyan';
         activateClassInternal(item.classId, secondFounder);
         return ok(item);
       });

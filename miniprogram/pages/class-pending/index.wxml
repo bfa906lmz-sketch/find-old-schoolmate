@@ -31,6 +31,7 @@
   <info-card title="下一步">
     <view class="stack gap-12">
       <view wx:if="{{hasClass && canInvite}}" class="button-primary button-block" bindtap="handleInviteFounder">继续邀请创始人</view>
+      <view wx:if="{{hasClass && hasPendingFounderInvite}}" class="button-primary button-block" bindtap="handleInviteFounder">查看并确认共同创始人邀请</view>
       <view wx:if="{{hasClass && !canInvite && status !== 'active'}}" class="button-secondary button-block" bindtap="handleViewClue">先回公开线索页查看</view>
       <view wx:if="{{hasClass && status === 'active'}}" class="button-secondary button-block" bindtap="handleViewInner">进入班级内部页</view>
       <view wx:if="{{hasClass}}" class="button-secondary button-block" bindtap="handleViewClue">查看公开线索页</view>
