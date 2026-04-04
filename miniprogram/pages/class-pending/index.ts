@@ -1,6 +1,6 @@
 import { ROUTES } from '../../constants/routes';
 import { appStore } from '../../stores/app-store';
-import { classService, founderInviteService, regionService, schoolService } from '../../services/index';
+import { classService, founderInviteService, regionService, schoolService, userService } from '../../services/index';
 
 Page({
   data: {
@@ -24,7 +24,7 @@ Page({
 
   async onShow() {
     const state = appStore.getState();
-    const { selectedClassId, selectedSchoolId, selectedRegionId, currentUserId } = state;
+    const { selectedClassId, selectedSchoolId, selectedRegionId } = state;
 
     if (!selectedClassId) {
       this.setData({
@@ -43,15 +43,17 @@ Page({
       return;
     }
 
-    const [classGroup, invites, school, trail] = await Promise.all([
+    const [classGroup, invites, school, trail, currentUser] = await Promise.all([
       classService.getById(selectedClassId),
       founderInviteService.listByClass(selectedClassId),
       schoolService.getById(selectedSchoolId),
       regionService.getRegionTrail(selectedRegionId),
+      userService.getCurrentUser(),
     ]);
+    const currentUserId = currentUser.id;
     const acceptedInviteCount = invites.filter((item) => item.status === 'accepted').length;
     const hasPendingFounderInvite = invites.some(
-      (item) => item.status === 'pending' && item.inviteeUserId === currentUserId,
+      (item) => item.status === 'pending' && (item.inviteeUserId === currentUserId || (!item.inviteeUserId && item.inviteeName === currentUser.realName)),
     );
     const canInvite = classGroup.status !== 'active' && classGroup.founderIds.includes(currentUserId);
     const tips = classGroup.status === 'active'

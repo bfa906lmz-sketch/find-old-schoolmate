@@ -336,10 +336,22 @@ async function handleAccept(event) {
   if (inviteDoc.status !== 'pending') {
     return fail('当前邀请状态不可确认', 'BAD_REQUEST', mapFounderInvite(inviteDoc));
   }
-  if (!inviteDoc.inviteeUserId) {
-    return fail('该邀请来自旧版本流程，请由创始人重新发起新邀请', 'BAD_REQUEST', mapFounderInvite(inviteDoc));
+
+  let resolvedInviteeUserId = inviteDoc.inviteeUserId || '';
+  if (!resolvedInviteeUserId) {
+    let acceptorUserDoc;
+    try {
+      const result = await db.collection(COLLECTIONS.users).doc(acceptorId).get();
+      acceptorUserDoc = result.data || {};
+    } catch (error) {
+      return fail('该邀请来自旧版本流程，请由创始人重新发起新邀请', 'BAD_REQUEST', mapFounderInvite(inviteDoc));
+    }
+    if ((acceptorUserDoc.realName || '') !== (inviteDoc.inviteeName || '')) {
+      return fail('只有被邀请人本人可确认该共同创始人邀请', 'FORBIDDEN', mapFounderInvite(inviteDoc));
+    }
+    resolvedInviteeUserId = acceptorId;
   }
-  if (inviteDoc.inviteeUserId !== acceptorId) {
+  if (resolvedInviteeUserId !== acceptorId) {
     return fail('只有被邀请人本人可确认该共同创始人邀请', 'FORBIDDEN', mapFounderInvite(inviteDoc));
   }
 
@@ -355,19 +367,28 @@ async function handleAccept(event) {
     await db.collection(COLLECTIONS.founderInvites).doc(inviteId).update({
       data: {
         status: 'accepted',
+        inviteeUserId: resolvedInviteeUserId,
         acceptedBy: acceptorId,
         updatedAt: nowIso(),
       },
     });
-    return ok(mapFounderInvite({ ...inviteDoc, _id: inviteId, status: 'accepted', acceptedBy: acceptorId }), [
-      'Invite accepted after class was already active; class state left unchanged.',
-    ]);
+    return ok(
+      mapFounderInvite({
+        ...inviteDoc,
+        _id: inviteId,
+        status: 'accepted',
+        inviteeUserId: resolvedInviteeUserId,
+        acceptedBy: acceptorId,
+      }),
+      ['Invite accepted after class was already active; class state left unchanged.'],
+    );
   }
 
   const updatedAt = nowIso();
   await db.collection(COLLECTIONS.founderInvites).doc(inviteId).update({
     data: {
       status: 'accepted',
+      inviteeUserId: resolvedInviteeUserId,
       acceptedBy: acceptorId,
       updatedAt,
     },
@@ -389,6 +410,7 @@ async function handleAccept(event) {
       ...inviteDoc,
       _id: inviteId,
       status: 'accepted',
+      inviteeUserId: resolvedInviteeUserId,
       acceptedBy: acceptorId,
     }),
   );

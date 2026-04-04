@@ -48,7 +48,7 @@
       <info-card wx:for="{{invites}}" wx:key="id" title="{{item.inviteeName}}" subtitle="{{item.inviteeNote}}" extra="{{item.status === 'accepted' ? '已确认' : '待确认'}}">
         <view wx:if="{{item.inviteePhoneMasked}}" class="tiny">识别方式：{{item.inviteePhoneMasked}}</view>
         <view class="row gap-12 wrap">
-          <view wx:if="{{item.status === 'pending' && item.inviteeUserId === currentUserId}}" class="button-primary mini-button" data-invite-id="{{item.id}}" bindtap="handleAccept">确认成为共同创始人</view>
+          <view wx:if="{{item.isPendingForMe}}" class="button-primary mini-button" data-invite-id="{{item.id}}" bindtap="handleAccept">确认成为共同创始人</view>
           <view wx:elif="{{item.status === 'pending'}}" class="tiny muted">待对方本人登录后确认</view>
           <view class="button-secondary mini-button" bindtap="handleOpenPending">返回待激活页</view>
         </view>

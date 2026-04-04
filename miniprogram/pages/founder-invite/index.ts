@@ -1,11 +1,12 @@
 import { ROUTES } from '../../constants/routes';
 import { appStore } from '../../stores/app-store';
-import { classService, founderInviteService } from '../../services/index';
+import { classService, founderInviteService, userService } from '../../services/index';
 
 Page({
   data: {
     className: '未选择班级',
     currentUserId: '',
+    currentUserName: '',
     inviteePhone: '',
     inviteeName: '',
     inviteeNote: '',
@@ -18,7 +19,7 @@ Page({
 
   async onShow() {
     const state = appStore.getState();
-    const { selectedClassId, currentUserId } = state;
+    const { selectedClassId } = state;
 
     if (!selectedClassId) {
       this.setData({
@@ -32,18 +33,27 @@ Page({
       return;
     }
 
-    const [classGroup, invites] = await Promise.all([
+    const [classGroup, invites, currentUser] = await Promise.all([
       classService.getById(selectedClassId),
       founderInviteService.listByClass(selectedClassId),
+      userService.getCurrentUser(),
     ]);
+    const currentUserId = currentUser.id;
+    const currentUserName = currentUser.realName;
+    const normalizedInvites = invites.map((item) => ({
+      ...item,
+      isPendingForMe:
+        item.status === 'pending' && (item.inviteeUserId === currentUserId || (!item.inviteeUserId && item.inviteeName === currentUserName)),
+    }));
     this.setData({
       className: classGroup.displayName,
       currentUserId,
-      invites,
+      currentUserName,
+      invites: normalizedInvites,
       status: classGroup.status,
       hasClass: true,
       canEdit: classGroup.status !== 'active' && classGroup.founderIds.includes(currentUserId),
-      hasPendingInviteForMe: invites.some((item) => item.status === 'pending' && item.inviteeUserId === currentUserId),
+      hasPendingInviteForMe: normalizedInvites.some((item) => item.isPendingForMe),
     });
   },
 
