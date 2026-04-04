@@ -13,6 +13,7 @@ const COLLECTIONS = {
   users: 'users',
   memberships: 'memberships',
   classGroups: 'classGroups',
+  notifications: 'notifications',
 };
 
 const ALLOWED_CROSS_CLASS_SCOPES = new Set(['closed', 'same_school', 'same_region', 'nearby_years', 'all_verified']);
@@ -112,6 +113,14 @@ function normalizePrivacy(partial = {}) {
   }
 
   return next;
+}
+
+async function safeAddNotification(db, data) {
+  try {
+    await db.collection(COLLECTIONS.notifications).add({ data });
+  } catch (error) {
+    console.warn('auth notification skipped', error);
+  }
 }
 
 function buildSession(user) {
@@ -334,6 +343,14 @@ async function handleLoginWithWechat() {
     updatedAt: currentTime,
   };
   await db.collection(COLLECTIONS.users).doc(openid).update({ data: next });
+  await safeAddNotification(db, {
+    toUserId: openid,
+    title: '微信登录已完成',
+    content: '当前账号已完成微信登录，可继续初始化档案或进入后续主链路。',
+    category: 'system',
+    read: false,
+    createdAt: currentTime,
+  });
   return ok(
     buildSession({
       ...user,
@@ -363,6 +380,14 @@ async function handleBindPhoneNumber(event) {
     updatedAt: currentTime,
   };
   await db.collection(COLLECTIONS.users).doc(openid).update({ data: next });
+  await safeAddNotification(db, {
+    toUserId: openid,
+    title: '手机号测试绑定已完成',
+    content: `当前为测试态绑定，已记录尾号 ${maskPhone(phone)}。`,
+    category: 'system',
+    read: false,
+    createdAt: currentTime,
+  });
   return ok(
     buildSession({
       ...user,
@@ -394,6 +419,14 @@ async function handleInitializeProfile(event) {
     updatedAt: currentTime,
   };
   await db.collection(COLLECTIONS.users).doc(openid).update({ data: next });
+  await safeAddNotification(db, {
+    toUserId: openid,
+    title: '档案初始化已完成',
+    content: '你的基础档案已可用于后续班级创建、入班申请与身份判断。',
+    category: 'system',
+    read: false,
+    createdAt: currentTime,
+  });
 
   const updatedUser = {
     ...user,

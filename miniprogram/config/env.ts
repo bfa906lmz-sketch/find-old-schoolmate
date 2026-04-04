@@ -22,3 +22,5 @@ export const CLOUD_FUNCTIONS = {
 
 export const CLOUD_ENV_ID = '';
 export const ENABLE_CLOUD_TRACE_USER = true;
+
+export const REQUIRED_P0_CLOUD_COLLECTIONS = ['users', 'schools', 'classGroups', 'memberships', 'joinRequests'] as const;
