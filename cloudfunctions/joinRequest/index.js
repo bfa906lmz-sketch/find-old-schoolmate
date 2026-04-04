@@ -102,10 +102,11 @@ function mapJoinRequest(doc) {
     materialsText: doc.materialsText || '',
     materialsImages: Array.isArray(doc.materialsImages) ? doc.materialsImages : [],
     status: doc.status || 'pending',
-    approvalCount: doc.approvalCount || 0,
+    approvalCount: Number(doc.approvalCount) || 0,
     reviewerIds: Array.isArray(doc.reviewerIds) ? doc.reviewerIds : [],
     createdAt: doc.createdAt || '',
     auditTrail: Array.isArray(doc.auditTrail) ? doc.auditTrail : [],
+    cooldownUntil: doc.cooldownUntil || '',
   };
 }
 
@@ -164,6 +165,26 @@ async function safeAdd(db, collectionName, data) {
   }
 }
 
+async function patchUserClassIds(db, userId, classId, createdAt) {
+  if (!userId || !classId) {
+    return;
+  }
+  try {
+    const result = await db.collection(COLLECTIONS.users).doc(userId).get();
+    const user = result.data || {};
+    const nextClassIds = uniqStrings([...(Array.isArray(user.classIds) ? user.classIds : []), classId]);
+    await db.collection(COLLECTIONS.users).doc(userId).update({
+      data: {
+        classIds: nextClassIds,
+        lastActiveAt: createdAt,
+        updatedAt: createdAt,
+      },
+    });
+  } catch (error) {
+    console.warn('users patch skipped', error);
+  }
+}
+
 async function ensureMembership(db, params) {
   const { classId, userId, role, createdAt } = params;
   const result = await db
@@ -183,6 +204,7 @@ async function ensureMembership(db, params) {
         updatedAt: createdAt,
       },
     });
+    await patchUserClassIds(db, userId, classId, createdAt);
     return existing._id;
   }
 
@@ -199,6 +221,7 @@ async function ensureMembership(db, params) {
       updatedAt: createdAt,
     },
   });
+  await patchUserClassIds(db, userId, classId, createdAt);
   return addResult._id;
 }
 
@@ -324,14 +347,30 @@ async function handleSubmit(event) {
     detail: `${applicantId} 提交入班申请，当前等待 2 位有效审核人处理`,
     createdAt,
   });
-  await safeAdd(db, COLLECTIONS.notifications, {
-    toUserId: Array.isArray(classGroup.reviewerIds) && classGroup.reviewerIds.length ? classGroup.reviewerIds[0] : applicantId,
-    title: '入班申请已提交',
-    content: `${classGroup.displayName || '目标班级'} 收到新的入班申请，等待两位有效审核人处理。`,
-    category: 'review',
-    read: false,
-    createdAt,
-  });
+  const reviewerIds = uniqStrings(classGroup.reviewerIds || []);
+  await Promise.all(
+    reviewerIds.length
+      ? reviewerIds.map((toUserId) =>
+          safeAdd(db, COLLECTIONS.notifications, {
+            toUserId,
+            title: '收到新的入班申请',
+            content: `${classGroup.displayName || '目标班级'} 收到新的入班申请，等待两位有效审核人处理。`,
+            category: 'review',
+            read: false,
+            createdAt,
+          }),
+        )
+      : [
+          safeAdd(db, COLLECTIONS.notifications, {
+            toUserId: applicantId,
+            title: '入班申请已提交',
+            content: `${classGroup.displayName || '目标班级'} 当前暂无可通知审核人，请等待班级治理补位。`,
+            category: 'review',
+            read: false,
+            createdAt,
+          }),
+        ],
+  );
 
   return ok(
     mapJoinRequest({

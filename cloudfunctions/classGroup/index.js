@@ -82,6 +82,31 @@ function sanitizeAnchorYear(value) {
   return year;
 }
 
+function sanitizeClassNumber(value) {
+  const classNumber = Number(String(value || '').trim());
+  if (!Number.isInteger(classNumber) || classNumber <= 0 || classNumber > 99) {
+    return 0;
+  }
+  return classNumber;
+}
+
+function sanitizeAnchorType(value) {
+  const anchorType = String(value || '').trim();
+  return ['enrollment', 'graduation'].includes(anchorType) ? anchorType : '';
+}
+
+function buildDisplayName(anchorType, anchorYear, classNumber) {
+  const label = anchorType === 'graduation' ? '毕业' : '入学';
+  return `${anchorYear} 年${label} ${classNumber} 班`;
+}
+
+function parseMemoryHints(value) {
+  if (Array.isArray(value)) {
+    return uniqStrings(value.map((item) => String(item).trim())).slice(0, 8);
+  }
+  return uniqStrings(String(value || '').split('\n').map((item) => item.trim())).slice(0, 8);
+}
+
 function mapClassGroup(doc) {
   if (!doc) {
     return undefined;
@@ -90,14 +115,18 @@ function mapClassGroup(doc) {
     id: doc._id,
     schoolId: doc.schoolId || '',
     regionId: doc.regionId || '',
+    anchorType: doc.anchorType || 'enrollment',
+    anchorYear: Number(doc.anchorYear) || 0,
+    classNumber: Number(doc.classNumber) || 0,
     displayName: doc.displayName || '',
     status: doc.status || 'pending_activation',
-    anchorYear: Number(doc.anchorYear) || 0,
+    memoryHints: Array.isArray(doc.memoryHints) ? doc.memoryHints : [],
     founderIds: uniqStrings(doc.founderIds),
     reviewerIds: uniqStrings(doc.reviewerIds),
     verifiedMemberCount: Number(doc.verifiedMemberCount) || 0,
     createdBy: doc.createdBy || '',
     createdAt: doc.createdAt || '',
+    reviewSlaDays: Number(doc.reviewSlaDays) || 7,
     updatedAt: doc.updatedAt || '',
   };
 }
@@ -266,22 +295,28 @@ async function handleCreate(event) {
   const openid = getOpenId() || 'anonymous';
   const schoolId = sanitizeString(event.schoolId);
   const regionId = sanitizeString(event.regionId);
-  const displayName = sanitizeString(event.displayName || event.className);
+  const anchorType = sanitizeAnchorType(event.anchorType);
   const anchorYear = sanitizeAnchorYear(event.anchorYear);
+  const classNumber = sanitizeClassNumber(event.classNumber);
+  const memoryHints = parseMemoryHints(event.memoryHints || event.memoryHintsText);
+  const displayName = sanitizeString(event.displayName || event.className) || buildDisplayName(anchorType, anchorYear, classNumber);
 
   if (!schoolId) {
     return fail('缺少学校信息', 'BAD_REQUEST');
   }
-  if (!displayName) {
-    return fail('请填写班级名称', 'BAD_REQUEST');
+  if (!anchorType) {
+    return fail('请填写有效锚点类型', 'BAD_REQUEST');
   }
   if (!anchorYear) {
     return fail('请填写有效届别年份', 'BAD_REQUEST');
   }
+  if (!classNumber) {
+    return fail('请填写有效班级序号', 'BAD_REQUEST');
+  }
 
   const duplicateResult = await db
     .collection(COLLECTIONS.classGroups)
-    .where({ schoolId, displayName, anchorYear })
+    .where({ schoolId, anchorType, anchorYear, classNumber })
     .limit(1)
     .get();
   if (duplicateResult.data && duplicateResult.data.length) {
@@ -295,8 +330,12 @@ async function handleCreate(event) {
     data: {
       schoolId,
       regionId,
-      displayName,
+      anchorType,
       anchorYear,
+      classNumber,
+      displayName,
+      memoryHints,
+      reviewSlaDays: 7,
       status: 'pending_activation',
       founderIds,
       reviewerIds,
@@ -335,8 +374,12 @@ async function handleCreate(event) {
     _id: addResult._id,
     schoolId,
     regionId,
-    displayName,
+    anchorType,
     anchorYear,
+    classNumber,
+    displayName,
+    memoryHints,
+    reviewSlaDays: 7,
     status: 'pending_activation',
     founderIds,
     reviewerIds,

@@ -1,5 +1,25 @@
 # 下一阶段计划：接云开发 / 真后端替换
 
+## 当前执行顺序（2026-04-04 更新）
+
+### Phase 1｜把真后端骨架跑起来
+- Step 1.1｜接通云开发环境
+- Step 1.2｜建立最小云数据库集合
+- Step 1.3｜准备最小初始化数据
+
+### Phase 2｜把核心写链路从 mock 变成真的
+- Step 2.1｜学校创建服务端化
+- Step 2.2｜班级创建服务端化
+- Step 2.3｜班级激活服务端化
+- Step 2.4｜入班申请服务端化
+- Step 2.5｜入班审核服务端化
+
+### 当前落地状态
+- 已有 `auth / user / school / classGroup / founderInvite / joinRequest` 云函数骨架
+- 本轮已优先打通：`school.create`、`classGroup.create`、`classGroup.activate`、`joinRequest.submit`、`joinRequest.review`
+- 备案相关任务后置：手机号绑定、图片上传、正式对外发布准备
+- `CLOUD_ENV_ID` 仍需在真实环境中手工填写，不能在仓库里写死
+
 ## 结论
 
 当前最优路线不是立刻重做一套独立后端，
