@@ -20,7 +20,7 @@ export const CLOUD_FUNCTIONS = {
   crossClassSearch: 'crossClassSearch',
 } as const;
 
-export const CLOUD_ENV_ID = '';
+export const CLOUD_ENV_ID = 'cloud1-4g1klwb6b9ed445b';
 export const ENABLE_CLOUD_TRACE_USER = true;
 
 export const REQUIRED_P0_CLOUD_COLLECTIONS = ['users', 'schools', 'classGroups', 'memberships', 'joinRequests'] as const;

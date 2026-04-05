@@ -33,22 +33,20 @@ P0-2 前半段已经基本跑通：
 
 当前最该继续的，不是再修激活链路，而是把 **入班申请 -> 双审核通过入班 -> 通知/审计收口** 这段跑扎实。
 
-### 接下来任务流（按顺序）
-1. **先验证 `joinRequest.submit` 真流程**
+### 今天任务流（2026-04-05，按顺序）
+1. **先在微信开发者工具完成云函数上传部署**
+   - `auth / user / school / classGroup / founderInvite / joinRequest`
+   - 确认云端函数列表可见且 `CLOUD_ENV_ID` 已生效
+2. **验证 `joinRequest.submit` 真流程**
    - 用非当前班级成员身份提交申请
-   - 确认 `joinRequests` 正常写入
-   - 确认申请状态初始为 `pending`
-2. **再验证 `joinRequest.review` 双审核闭环**
+   - 确认 `joinRequests` 正常写入且初始状态为 `pending`
+3. **验证 `joinRequest.review` 双审核闭环**
    - 两位不同有效审核人分别通过
-   - 确认申请状态变为 `approved`
-   - 确认 `memberships` 写入成功
-   - 确认 `users.classIds` 已回写
-   - 确认 `classGroups.verifiedMemberCount` 已更新
-3. **补做真实 smoke test 记录**
-   - 把上面两段的真实操作结果写回 `docs/SMOKE_TEST.md`
-   - 标清 cloud 模式下哪些已通过、哪些仍依赖 mock
-4. **最后再收边角能力**
-   - `notification` 云函数（当前仍未真正实现/部署）
+   - 确认 `memberships`、`users.classIds`、`classGroups.verifiedMemberCount` 同步更新
+4. **补 smoke test 结果**
+   - 把 cloud 模式下已通过 / 未通过项写回 `docs/SMOKE_TEST.md`
+5. **最后收口边角能力**
+   - `notification` 云函数
    - `governance` / `messageBoard` / `crossClassSearch` 真云端化
 
 ### 云函数部署清单（短版）
