@@ -456,10 +456,43 @@ export const cloudAdapter: ServiceAdapter = {
   },
   messageBoard: {
     async list(classId) {
-      return withCloudMeta(await mockAdapter.messageBoard.list(classId));
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.messageBoard, {
+        action: 'list',
+        classId,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.messageBoard.list(classId)),
+        meta: fallbackMeta(['Message board list fell back to mock because the messageBoard cloud function is unavailable.']),
+      };
     },
     async create(payload) {
-      return withCloudMeta(await mockAdapter.messageBoard.create(payload));
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.messageBoard, {
+        action: 'create',
+        ...payload,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.messageBoard.create(payload)),
+        meta: fallbackMeta(['Message board create fell back to mock because the messageBoard cloud function is unavailable.']),
+      };
+    },
+    async remove(postId: string) {
+      const cloudResult = await callCloudFunction<boolean>(CLOUD_FUNCTIONS.messageBoard, {
+        action: 'remove',
+        postId,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return {
+        ...(await mockAdapter.messageBoard.remove(postId)),
+        meta: fallbackMeta(['Message board remove fell back to mock because the messageBoard cloud function is unavailable.']),
+      };
     },
   },
   crossClass: {

@@ -16,6 +16,7 @@ export const CLOUD_FUNCTIONS = {
   founderInvite: 'founderInvite',
   joinRequest: 'joinRequest',
   notification: 'notification',
+  messageBoard: 'messageBoard',
   governance: 'governance',
   crossClassSearch: 'crossClassSearch',
 } as const;
