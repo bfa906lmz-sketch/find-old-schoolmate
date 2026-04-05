@@ -153,7 +153,7 @@ export interface NotificationItem {
   id: string;
   title: string;
   content: string;
-  category: 'review' | 'system' | 'contact' | 'activation';
+  category: 'review' | 'system' | 'contact' | 'activation' | 'class_group';
   createdAt: string;
   read: boolean;
 }

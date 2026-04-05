@@ -535,6 +535,18 @@ export const cloudAdapter: ServiceAdapter = {
         meta: fallbackMeta(['Notification list fell back to mock because the notification cloud function is unavailable or not yet deployed.']),
       };
     },
+    async markRead(notificationId: string) {
+      const cloudResult = await callCloudFunction<{ id: string; read: boolean }>(CLOUD_FUNCTIONS.notification, {
+        action: 'markRead',
+        notificationId,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return cloudUnavailableResult('Cloud mode requires the notification cloud function to mark notifications as read.', [
+        'Deploy cloudfunctions/notification before using markRead in cloud mode.',
+      ]);
+    },
   },
   governance: {
     async listAuditLogs(classId) {

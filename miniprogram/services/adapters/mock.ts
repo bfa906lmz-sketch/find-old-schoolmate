@@ -1081,6 +1081,16 @@ export const mockAdapter: ServiceAdapter = {
     list() {
       return asyncResult(() => ok(notifications));
     },
+    markRead(notificationId: string) {
+      return asyncResult(() => {
+        const target = notifications.find((item) => item.id === notificationId);
+        if (!target) {
+          return fail('未找到通知', 'NOT_FOUND', { id: notificationId, read: false });
+        }
+        target.read = true;
+        return ok({ id: notificationId, read: true });
+      });
+    },
   },
   governance: {
     listAuditLogs(classId) {

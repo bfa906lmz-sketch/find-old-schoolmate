@@ -89,6 +89,7 @@ export interface ServiceAdapter {
   };
   notification: {
     list(): Promise<ApiResult<NotificationItem[]>>;
+    markRead(notificationId: string): Promise<ApiResult<{ id: string; read: boolean }>>;
   };
   governance: {
     listAuditLogs(classId: string): Promise<ApiResult<AuditLog[]>>;
