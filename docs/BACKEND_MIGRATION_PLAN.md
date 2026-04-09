@@ -23,8 +23,8 @@
 - 当前默认数据源应保持 `mock`，待云函数部署完成后再切换 `cloud`
 - `CLOUD_ENV_ID` 已配置后，仍需在微信开发者工具中完成云函数上传部署
 
-### 当前阶段结论（2026-04-05 中午）
-P0-2 主链路已经跑通：
+### 当前阶段结论（2026-04-09 更新）
+P0-2 主链路已经跑通，且后续三段也已有明显进展：
 1. 创建学校
 2. 创建班级
 3. 第二创始人邀请
@@ -32,19 +32,28 @@ P0-2 主链路已经跑通：
 5. 入班申请提交
 6. 双审核通过入班
 7. 审核权限恢复
+8. `notification.list / markRead` 已接云函数
+9. `messageBoard.list / create / remove` 已接云函数
+10. `crossClassSearch.search / listReachable / submitContactRequest / listContacts` 已接云函数并带基础频控
+11. `governance.listAuditLogs` 已接云函数
 
-当前最该继续的，不是再修建班/审核主链路，而是把 **通知收口 -> 治理/留言板 -> 跨班找人** 这三段继续真云端化。
+当前项目已不再停留在“接下来做通知/留言板/跨班”的阶段。
+真正还没收口的，是 **治理写链路、部分读链路的 mock fallback 清理、以及新一轮 cloud 冒烟回归**。
 
-### 今天剩余任务流（2026-04-05，按顺序）
-1. **补 smoke test 结果**
-   - 把 class 激活、`joinRequest.submit`、`joinRequest.review` 的 cloud 验证结果写回 `docs/SMOKE_TEST.md`
-2. **先做 `notification` 云函数真收口**
-   - 把建班、创始人邀请、接受邀请、提交申请、审核结果等通知统一落库
-   - 前端通知列表切到真实读取，不再依赖 mock fallback
-3. **再做 `governance` / `messageBoard` 真云端化**
-   - 先补最小可用写链路与读取列表
-4. **最后做 `crossClassSearch` 真云端化**
-   - 收口跨班搜索、联系申请、频控与冷却
+### 今天开发任务顺序（2026-04-09，按顺序）
+1. **先补文档与当前状态对齐**
+   - 更新 `docs/BACKEND_MIGRATION_PLAN.md`、`docs/SMOKE_TEST.md`
+   - 明确哪些链路已云端化，哪些仍停留在 mock / fallback
+2. **补 `governance.submitFeedback` 真云端化**
+   - 当前治理反馈页仍走 mock，优先补云函数写入 `officialFeedbacks` / `auditLogs` / `notifications`
+   - 这是目前最明显的功能断点
+3. **清理高优先 fallback**
+   - 重点检查 `notification`、`messageBoard`、`crossClassSearch` 是否还有关键页面在 cloud 模式下静默回退 mock
+   - 能直接报错的地方不要继续伪装成功
+4. **做一次 cloud 冒烟回归**
+   - 最少覆盖：通知已读、留言发布/删除、跨班搜索、联系申请、治理反馈、审计日志读取
+5. **最后再决定是否继续补班内成员/当前用户等读链路**
+   - 若 cloud 模式下仍有明显页面依赖 mock，再按页面访问频率排下一轮
 
 ### 云函数部署清单（短版）
 1. 在微信开发者工具中右键分别上传并部署：
