@@ -1,7 +1,7 @@
 <view class="page">
   <view class="page-header">
     <view class="page-title">学校搜索结果</view>
-    <view class="page-desc">当前地域：{{regionLabel}}。搜索结果仅限当前地域，不跨地域展示。</view>
+    <view class="page-desc">当前地域：{{regionLabel}}。先找到学校，再进入学校词条页选班级。</view>
   </view>
 
   <info-card title="搜索学校" subtitle="先按地域收敛，再做学校名模糊匹配。">
@@ -31,29 +31,8 @@
 
     <view class="stack" wx:else>
       <info-card wx:for="{{results}}" wx:key="id" title="{{item.school.schoolName}}" subtitle="{{item.schoolTypeLabel}} · {{item.verifyStatusLabel}}">
-        <view class="tiny">{{item.school.remark}}</view>
-        <view class="divider"></view>
-        <view class="tiny">班级索引</view>
-        <view wx:if="{{item.classes.length}}" class="stack">
-          <view wx:for="{{item.classes}}" wx:key="id" class="class-row">
-            <view>
-              <view class="class-name">{{item.displayName}}</view>
-              <view class="tiny">{{item.status === 'active' ? '已激活' : '待激活'}} · 已认证 {{item.verifiedMemberCount}} 人</view>
-            </view>
-            <view class="row gap-8">
-              <view
-                class="button-secondary mini-button"
-                data-school-id="{{item.schoolId}}"
-                data-class-id="{{item.id}}"
-                bindtap="handleSelectClass"
-              >
-                线索页
-              </view>
-            </view>
-          </view>
-        </view>
-        <empty-state wx:else title="该学校暂无班级" description="可先创建班级页进入冷启动。" />
-        <view class="button-primary button-block create-button" data-school-id="{{item.school.id}}" bindtap="handleCreateClass">创建班级</view>
+        <view class="tiny">{{item.school.remark || '暂无补充说明'}} </view>
+        <view class="button-secondary button-block create-button" data-school-id="{{item.school.id}}" bindtap="handleOpenSchool">进入学校词条页</view>
       </info-card>
     </view>
   </view>

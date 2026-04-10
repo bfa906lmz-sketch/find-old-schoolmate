@@ -1,0 +1,39 @@
+<view class="page">
+  <view class="page-header">
+    <view class="page-title">{{schoolName}}</view>
+    <view class="page-desc">{{regionLabel}} · {{schoolTypeText}} · {{verifyStatusText}}</view>
+  </view>
+
+  <info-card title="学校词条" subtitle="学校负责承上启下，先聚合班级，再分发后续动作。">
+    <view class="stack">
+      <view class="row-between">
+        <text class="muted">备注</text>
+        <text class="summary">{{remark}}</text>
+      </view>
+      <view class="row-between">
+        <text class="muted">简称</text>
+        <text class="summary">{{aliasText}}</text>
+      </view>
+      <view class="row-between">
+        <text class="muted">曾用名</text>
+        <text class="summary">{{formerNameText}}</text>
+      </view>
+    </view>
+    <view class="divider"></view>
+    <view class="button-danger button-block" bindtap="handleFeedback">反馈学校词条问题</view>
+  </info-card>
+
+  <info-card title="当前学校下的班级" subtitle="{{classCountText}}">
+    <view wx:if="{{classes.length}}" class="stack">
+      <view wx:for="{{classes}}" wx:key="id" class="class-row">
+        <view>
+          <view class="class-name">{{item.displayName}}</view>
+          <view class="tiny">{{item.status === 'active' ? '已激活' : '待激活'}} · 已认证 {{item.verifiedMemberCount}} 人</view>
+        </view>
+        <view class="button-secondary mini-button" data-class-id="{{item.id}}" bindtap="handleOpenClass">查看线索</view>
+      </view>
+    </view>
+    <empty-state wx:else title="暂无班级" description="{{emptyDescription}}" />
+    <view class="button-primary button-block create-button" bindtap="handleCreateClass">创建班级</view>
+  </info-card>
+</view>

@@ -2,6 +2,7 @@ export const ROUTES = {
   home: '/pages/home/index',
   regionPicker: '/pages/region-picker/index',
   schoolSearch: '/pages/school-search/index',
+  schoolTerm: '/pages/school-term/index',
   schoolCreate: '/pages/school-create/index',
   classClue: '/pages/class-clue/index',
   classCreate: '/pages/class-create/index',

@@ -1,6 +1,6 @@
 import { ROUTES } from '../../constants/routes';
 import { appStore } from '../../stores/app-store';
-import { classService, regionService, schoolService } from '../../services/index';
+import { regionService, schoolService } from '../../services/index';
 import { schoolTypeLabel, verifyStatusLabel } from '../../utils/format';
 
 function buildCreateSchoolRoute(keyword: string) {
@@ -51,15 +51,12 @@ Page({
         schoolService.search(keyword, regionId),
       ]);
       const regionLabel = trail.length ? trail.map((item) => item.name).join(' / ') : '当前地域';
-      const results = await Promise.all(
-        schoolList.map(async (school) => ({
-          id: school.id,
-          school,
-          schoolTypeLabel: schoolTypeLabel(school.schoolType),
-          verifyStatusLabel: verifyStatusLabel(school.verifyStatus),
-          classes: (await classService.listBySchool(school.id)).filter((item) => item.regionId === regionId),
-        })),
-      );
+      const results = schoolList.map((school) => ({
+        id: school.id,
+        school,
+        schoolTypeLabel: schoolTypeLabel(school.schoolType),
+        verifyStatusLabel: verifyStatusLabel(school.verifyStatus),
+      }));
 
       this.setData({
         regionLabel,
@@ -96,20 +93,14 @@ Page({
     await this.loadResults();
   },
 
-  handleSelectClass(event: any) {
-    const { schoolId, classId } = event.currentTarget.dataset;
+  handleOpenSchool(event: any) {
+    const { schoolId } = event.currentTarget.dataset;
     appStore.setSchool(schoolId);
-    appStore.setClass(classId);
-    wx.navigateTo({ url: ROUTES.classClue });
+    appStore.setClass('');
+    wx.navigateTo({ url: ROUTES.schoolTerm });
   },
 
   handleCreateSchool() {
     wx.navigateTo({ url: buildCreateSchoolRoute(this.data.keyword) });
-  },
-
-  handleCreateClass(event: any) {
-    const { schoolId } = event.currentTarget.dataset;
-    appStore.setSchool(schoolId);
-    wx.navigateTo({ url: ROUTES.classCreate });
   },
 });

@@ -3,6 +3,7 @@
     "pages/home/index",
     "pages/region-picker/index",
     "pages/school-search/index",
+    "pages/school-term/index",
     "pages/school-create/index",
     "pages/class-clue/index",
     "pages/class-create/index",

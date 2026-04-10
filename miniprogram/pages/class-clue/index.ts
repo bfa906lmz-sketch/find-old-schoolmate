@@ -84,7 +84,8 @@ Page({
   },
 
   handleCreateClass() {
-    wx.navigateTo({ url: ROUTES.classCreate });
+    appStore.setClass('');
+    wx.navigateTo({ url: ROUTES.schoolTerm });
   },
 
   handleFeedback() {

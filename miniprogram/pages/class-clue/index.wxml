@@ -29,8 +29,8 @@
       <view class="{{joinDisabled ? 'button-secondary' : 'button-primary'}} button-block" bindtap="handleJoinApply">{{joinButtonText}}</view>
       <view wx:if="{{canEnterInner}}" class="button-secondary button-block" bindtap="handleEnterInner">进入班级内部页</view>
       <view wx:if="{{isPending}}" class="button-secondary button-block" bindtap="handleOpenPending">查看待激活进度</view>
-      <view class="button-secondary button-block" bindtap="handleCreateClass">创建其他班级</view>
-      <view class="button-danger button-block" bindtap="handleFeedback">反馈误建 / 重复</view>
+      <view class="button-secondary button-block" bindtap="handleCreateClass">返回学校词条页找班级 / 创建班级</view>
+      <view class="button-danger button-block" bindtap="handleFeedback">反馈班级误建 / 重复</view>
     </view>
   </info-card>
 </view>

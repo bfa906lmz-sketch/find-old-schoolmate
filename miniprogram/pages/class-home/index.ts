@@ -2,6 +2,15 @@ import { ROUTES } from '../../constants/routes';
 import { appStore } from '../../stores/app-store';
 import { authService, classService, governanceService, joinRequestService, messageBoardService, schoolService, userService } from '../../services/index';
 
+const memberEntries = [
+  { title: '成员列表', route: ROUTES.memberList },
+  { title: '留言板', route: ROUTES.messageBoard },
+  { title: '联系申请', route: ROUTES.contactApply },
+  { title: '审核队列', route: ROUTES.reviewQueue, permission: 'canReview' },
+  { title: '跨班找旧识', route: ROUTES.crossClassSearch },
+  { title: '可联系旧识', route: ROUTES.reachableAlumni },
+];
+
 Page({
   data: {
     className: '',
@@ -15,6 +24,7 @@ Page({
     auditLogs: [] as any[],
     latestAnnouncement: undefined as any,
     latestPosts: [] as any[],
+    memberEntries: [] as Array<{ title: string; route: string }>,
   },
 
   async onShow() {
@@ -34,6 +44,12 @@ Page({
       joinRequestService.listByClass(state.selectedClassId),
       messageBoardService.list(state.selectedClassId),
     ]);
+    const visibleEntries = memberEntries.filter((item) => {
+      if (item.permission === 'canReview') {
+        return identity.canReview;
+      }
+      return true;
+    });
     const latestAnnouncement = posts.find((item) => item.type === 'announcement');
     this.setData({
       className: classGroup.displayName,
@@ -47,6 +63,7 @@ Page({
       auditLogs: audits.slice(0, 3),
       latestAnnouncement,
       latestPosts: posts.filter((item) => item.type === 'post').slice(0, 2),
+      memberEntries: visibleEntries,
     });
   },
 

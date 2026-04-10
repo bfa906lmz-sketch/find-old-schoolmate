@@ -19,6 +19,7 @@ Page({
     nicknameInput: '',
     introInput: '',
     links: [
+      { title: '我的班级', route: ROUTES.classHome },
       { title: '权限设置', route: ROUTES.permissionSettings },
       { title: '误建反馈', route: ROUTES.feedback },
       { title: '审核队列', route: ROUTES.reviewQueue },

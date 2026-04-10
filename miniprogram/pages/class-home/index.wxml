@@ -27,12 +27,9 @@
     </view>
   </info-card>
 
-  <info-card title="内部入口">
+  <info-card title="内部入口" subtitle="成员能力从班级内部页收口，按权限后置暴露。">
     <view class="entry-list">
-      <view class="entry-button" data-route="/pages/member-list/index" bindtap="handleNavigate">成员列表</view>
-      <view class="entry-button" data-route="/pages/message-board/index" bindtap="handleNavigate">留言板</view>
-      <view class="entry-button" data-route="/pages/contact-apply/index" bindtap="handleNavigate">联系申请</view>
-      <view class="entry-button" data-route="/pages/review-queue/index" bindtap="handleNavigate">审核队列</view>
+      <view wx:for="{{memberEntries}}" wx:key="route" class="entry-button" data-route="{{item.route}}" bindtap="handleNavigate">{{item.title}}</view>
     </view>
   </info-card>
 
