@@ -506,6 +506,16 @@ export const mockAdapter: ServiceAdapter = {
     },
     create(payload: SchoolVerifyRequest) {
       return asyncResult(() => {
+        const normalizedName = payload.schoolName.trim().toLowerCase().replace(/\s+/g, '');
+        const duplicate = schools.find(
+          (item) => item.regionId === payload.regionId && item.schoolName.trim().toLowerCase().replace(/\s+/g, '') === normalizedName,
+        );
+        if (duplicate) {
+          return fail('该学校已存在，请直接使用现有词条', 'CONFLICT', {
+            existingSchoolId: duplicate.id,
+            existingSchoolName: duplicate.schoolName,
+          });
+        }
         const item: SchoolTerm = {
           id: makeId('school'),
           aliases: [],

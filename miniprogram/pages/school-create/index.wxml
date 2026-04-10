@@ -20,6 +20,17 @@
         <text class="form-label">学校名称</text>
         <input class="input" placeholder="例如：南山实验学校" value="{{schoolName}}" bindinput="handleNameInput" />
       </view>
+      <view wx:if="{{checkingMatches}}" class="tiny match-hint">正在检查当前地域下是否已有同名或近似学校…</view>
+      <view wx:if="{{matchedSchools.length}}" class="matched-box">
+        <view class="tiny match-title">已找到相近学校，请优先复用现有词条：</view>
+        <view wx:for="{{matchedSchools}}" wx:key="id" class="matched-item">
+          <view>
+            <view class="matched-name">{{item.schoolName}}</view>
+            <view class="tiny">{{item.schoolType}} · {{item.verifyStatus}}</view>
+          </view>
+          <view class="button-secondary mini-use-button" data-school-id="{{item.id}}" bindtap="handleUseMatchedSchool">使用该词条</view>
+        </view>
+      </view>
       <view class="form-item">
         <text class="form-label">学校类型</text>
         <picker class="picker" mode="selector" range="{{schoolTypeOptions}}" value="{{schoolTypeIndex}}" bindchange="handleTypeChange">

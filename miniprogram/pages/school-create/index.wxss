@@ -6,6 +6,44 @@
   color: #6b5e51;
 }
 
+.match-hint {
+  margin-top: 8rpx;
+}
+
+.matched-box {
+  margin-bottom: 16rpx;
+  padding: 18rpx;
+  border-radius: 18rpx;
+  background: #f8f1e8;
+}
+
+.match-title {
+  margin-bottom: 12rpx;
+}
+
+.matched-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 14rpx 0;
+  border-top: 1rpx solid rgba(107, 94, 81, 0.12);
+}
+
+.matched-item:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.matched-name {
+  font-weight: 600;
+  color: #3e3128;
+}
+
+.mini-use-button {
+  flex-shrink: 0;
+}
+
 .stack {
   display: flex;
   flex-direction: column;

@@ -196,7 +196,10 @@ async function handleCreate(event) {
     return existingExact === normalizedName || existingCompare === normalizedCompareName;
   });
   if (duplicate) {
-    return ok(mapSchool(duplicate), ['Existing school returned by normalized-name dedupe.']);
+    return fail('该学校已存在，请直接使用现有词条', 'CONFLICT', {
+      existingSchoolId: duplicate._id,
+      existingSchoolName: duplicate.schoolName,
+    });
   }
 
   const createdAt = nowIso();
