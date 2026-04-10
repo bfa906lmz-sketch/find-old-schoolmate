@@ -38,18 +38,18 @@ P0-2 主链路已经跑通，且后续三段也已有明显进展：
 11. `governance.listAuditLogs` 已接云函数
 
 当前项目已不再停留在“接下来做通知/留言板/跨班”的阶段。
-真正还没收口的，是 **治理写链路、部分读链路的 mock fallback 清理、以及新一轮 cloud 冒烟回归**。
+真正还没收口的，是 **部分读链路的 mock fallback 清理、以及新一轮 cloud 冒烟回归**。
 
 ### 今天开发任务顺序（2026-04-09，按顺序）
 1. **先补文档与当前状态对齐**
    - 更新 `docs/BACKEND_MIGRATION_PLAN.md`、`docs/SMOKE_TEST.md`
    - 明确哪些链路已云端化，哪些仍停留在 mock / fallback
 2. **补 `governance.submitFeedback` 真云端化**
-   - 当前治理反馈页仍走 mock，优先补云函数写入 `officialFeedbacks` / `auditLogs` / `notifications`
-   - 这是目前最明显的功能断点
+   - 已补云函数写入 `officialFeedbacks` / `auditLogs` / `notifications`
+   - 治理反馈页不再停留在 mock 写入
 3. **清理高优先 fallback**
-   - 重点检查 `notification`、`messageBoard`、`crossClassSearch` 是否还有关键页面在 cloud 模式下静默回退 mock
-   - 能直接报错的地方不要继续伪装成功
+   - `notification.list` 已改为 cloud 不可用时直接报错，不再静默回退 mock
+   - 其余链路继续按页面影响面逐步收紧
 4. **做一次 cloud 冒烟回归**
    - 最少覆盖：通知已读、留言发布/删除、跨班搜索、联系申请、治理反馈、审计日志读取
 5. **最后再决定是否继续补班内成员/当前用户等读链路**

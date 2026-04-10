@@ -560,13 +560,12 @@ export const cloudAdapter: ServiceAdapter = {
       const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.notification, {
         action: 'list',
       });
-      if (cloudResult?.success) {
+      if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.notification.list()),
-        meta: fallbackMeta(['Notification list fell back to mock because the notification cloud function is unavailable or not yet deployed.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the notification cloud function to list notifications.', [
+        'Deploy cloudfunctions/notification before opening the notification list in cloud mode.',
+      ]);
     },
     async markRead(notificationId: string) {
       const cloudResult = await callCloudFunction<{ id: string; read: boolean }>(CLOUD_FUNCTIONS.notification, {
@@ -596,7 +595,16 @@ export const cloudAdapter: ServiceAdapter = {
       };
     },
     async submitFeedback(payload) {
-      return withCloudMeta(await mockAdapter.governance.submitFeedback(payload));
+      const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.governance, {
+        action: 'submitFeedback',
+        ...payload,
+      });
+      if (cloudResult) {
+        return cloudResult;
+      }
+      return cloudUnavailableResult('Cloud mode requires the governance cloud function to submit feedback.', [
+        'Deploy cloudfunctions/governance before submitting governance feedback in cloud mode.',
+      ]);
     },
   },
 };

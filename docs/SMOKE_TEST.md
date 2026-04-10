@@ -15,12 +15,12 @@
 - `通知列表 / 已读`：代码已接 `notification` 云函数，待补最新人工冒烟结果
 - `班内留言板列表 / 发布 / 删除`：代码已接 `messageBoard` 云函数，待补最新人工冒烟结果
 - `跨班搜索 / 可联系旧识 / 联系申请`：代码已接 `crossClassSearch` 云函数，待补最新人工冒烟结果
-- `治理反馈提交`：当前仍未完成真云端化，还是优先缺口
+- `治理反馈提交`：代码已接 `governance.submitFeedback` 云函数，待补最新人工冒烟结果
 
 说明：
 - 手机号绑定当前仅为测试态
 - 图片上传、正式发布相关校验暂后置
-- `governance.listAuditLogs` 已有云函数读取能力，但治理写链路未收口前，治理相关回归仍不完整
+- `governance.listAuditLogs` 与 `governance.submitFeedback` 已都有云函数能力，但仍需人工 cloud 回归确认真实落库与通知行为
 - 本文后续完整清单继续保留，作为 P1/P2 阶段回归范围
 
 ## 目标
