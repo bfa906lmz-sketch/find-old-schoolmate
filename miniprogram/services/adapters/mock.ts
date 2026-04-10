@@ -1109,6 +1109,12 @@ export const mockAdapter: ServiceAdapter = {
     submitFeedback(payload: GovernanceFeedbackRequest) {
       return asyncResult(() => {
         const currentUser = ensureCurrentUser();
+        const targetClass = classGroups.find((group) => group.id === payload.targetId);
+        const targetSchool = schools.find((school) => school.id === payload.targetId);
+        const fallbackClassId = appStore.getState().selectedClassId || classGroups.find((group) => group.schoolId === payload.targetId)?.id || '';
+        const auditClassId = targetClass?.id || fallbackClassId;
+        const targetLabel = targetClass?.displayName || targetSchool?.schoolName || payload.targetId;
+
         const item = {
           id: makeId('feedback'),
           targetId: payload.targetId,
@@ -1119,18 +1125,20 @@ export const mockAdapter: ServiceAdapter = {
           createdAt: new Date().toISOString(),
         };
         feedbacks.unshift(item);
-        auditLogs.unshift({
-          id: makeId('audit'),
-          classId: appStore.getState().selectedClassId,
-          operatorId: currentUser.id,
-          actionType: `governance_feedback_${payload.feedbackType}`,
-          targetId: item.id,
-          detail: `${currentUser.realName} 提交了治理反馈：${payload.content.slice(0, 32)}`,
-          createdAt: item.createdAt,
-        });
+        if (auditClassId) {
+          auditLogs.unshift({
+            id: makeId('audit'),
+            classId: auditClassId,
+            operatorId: currentUser.id,
+            actionType: `governance_feedback_${payload.feedbackType}`,
+            targetId: item.id,
+            detail: `${currentUser.realName} 提交了治理反馈（${targetLabel}）：${payload.content.slice(0, 32)}`,
+            createdAt: item.createdAt,
+          });
+        }
         pushNotification({
           title: '收到治理反馈',
-          content: `${currentUser.realName} 提交了${payload.feedbackType}反馈，等待官方复核。`,
+          content: `${currentUser.realName} 提交了关于 ${targetLabel} 的反馈，等待官方复核。`,
           category: 'system',
           read: false,
         });
