@@ -161,16 +161,18 @@ async function handleSubmitFeedback(event) {
     },
   });
 
-  await db.collection(COLLECTIONS.auditLogs).add({
-    data: {
-      classId,
-      operatorId: reporterId,
-      actionType: `governance_feedback_${feedbackType}`,
-      targetId: addResult._id,
-      detail: `${reporterId} 提交治理反馈：${content.slice(0, 32)}`,
-      createdAt,
-    },
-  });
+  const auditPayload = {
+    operatorId: reporterId,
+    actionType: `governance_feedback_${feedbackType}`,
+    targetId: addResult._id,
+    detail: `${reporterId} 提交治理反馈：${content.slice(0, 32)}`,
+    createdAt,
+  };
+  if (classId) {
+    auditPayload.classId = classId;
+  }
+
+  await db.collection(COLLECTIONS.auditLogs).add({ data: auditPayload });
 
   await db.collection(COLLECTIONS.notifications).add({
     data: {
