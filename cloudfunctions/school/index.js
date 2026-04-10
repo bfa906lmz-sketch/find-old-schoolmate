@@ -69,6 +69,20 @@ function normalizeSchoolName(value) {
     .replace(/\s+/g, '');
 }
 
+function normalizeSchoolCompareName(value) {
+  return normalizeSchoolName(value)
+    .replace(/^深圳市/, '')
+    .replace(/^北京市/, '')
+    .replace(/^上海市/, '')
+    .replace(/^广州市/, '')
+    .replace(/^南山区/, '')
+    .replace(/^朝阳区/, '')
+    .replace(/^海淀区/, '')
+    .replace(/^东城区/, '')
+    .replace(/^西城区/, '')
+    .replace(/^xx市/, '');
+}
+
 function getSchoolVerifyStatus(schoolName) {
   return /实验|一中|中学|小学/.test(schoolName) ? 'verified' : 'pending_review';
 }
@@ -170,13 +184,19 @@ async function handleCreate(event) {
   }
 
   const normalizedName = normalizeSchoolName(schoolName);
+  const normalizedCompareName = normalizeSchoolCompareName(schoolName);
   const duplicateResult = await db
     .collection(COLLECTIONS.schools)
-    .where({ regionId, normalizedName })
-    .limit(1)
+    .where({ regionId })
+    .limit(100)
     .get();
-  if (duplicateResult.data && duplicateResult.data.length) {
-    return ok(mapSchool(duplicateResult.data[0]), ['Existing school returned by exact normalized-name dedupe.']);
+  const duplicate = (duplicateResult.data || []).find((item) => {
+    const existingExact = normalizeSchoolName(item.schoolName);
+    const existingCompare = normalizeSchoolCompareName(item.schoolName);
+    return existingExact === normalizedName || existingCompare === normalizedCompareName;
+  });
+  if (duplicate) {
+    return ok(mapSchool(duplicate), ['Existing school returned by normalized-name dedupe.']);
   }
 
   const createdAt = nowIso();
@@ -190,6 +210,7 @@ async function handleCreate(event) {
       formerNames: [],
       normalizedName,
       normalizedAliases: [],
+      normalizedCompareName,
       remark,
       verifyStatus,
       createdBy: openid || 'anonymous',

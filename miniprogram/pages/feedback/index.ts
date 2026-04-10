@@ -24,17 +24,25 @@ Page({
     await this.syncTarget(this.data.feedbackIndex);
   },
 
+  getFallbackTargetName(option: (typeof feedbackOptions)[number], state: ReturnType<typeof appStore.getState>) {
+    if (option.targetType === 'school') {
+      return state.selectedSchoolName || '未选择学校';
+    }
+    return state.selectedClassName || state.selectedSchoolName || '未选择班级';
+  },
+
   async syncTarget(feedbackIndex: number) {
     const state = appStore.getState();
     const option = feedbackOptions[feedbackIndex];
     const [school, classGroup] = await Promise.all([
-      schoolService.getById(state.selectedSchoolId),
-      classService.getById(state.selectedClassId),
+      state.selectedSchoolId ? schoolService.getById(state.selectedSchoolId) : Promise.resolve(null),
+      state.selectedClassId ? classService.getById(state.selectedClassId) : Promise.resolve(null),
     ]);
     const targetId = option.targetType === 'school' ? state.selectedSchoolId : state.selectedClassId || state.selectedSchoolId;
+    const fallbackTargetName = this.getFallbackTargetName(option, state);
     const targetName = option.targetType === 'school'
-      ? school?.schoolName || '未选择学校'
-      : classGroup?.displayName || school?.schoolName || '未选择班级';
+      ? school?.schoolName || fallbackTargetName
+      : classGroup?.displayName || school?.schoolName || fallbackTargetName;
     this.setData({
       feedbackIndex,
       targetTypeText: option.targetType === 'school' ? '学校词条' : '班级词条',

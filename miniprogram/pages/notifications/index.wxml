@@ -5,9 +5,11 @@
   </view>
 
   <view wx:if="{{items.length}}" class="stack">
-    <info-card wx:for="{{items}}" wx:key="id" title="{{item.title}}" subtitle="{{item.content}}" extra="{{item.read ? '已读' : '未读'}}">
-      <view class="tiny">{{item.createdAt}} · {{item.categoryLabel}}</view>
-    </info-card>
+    <view wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" data-read="{{item.read}}" bindtap="handleOpenNotification">
+      <info-card title="{{item.title}}" subtitle="{{item.content}}" extra="{{item.read ? '已读' : '未读'}}">
+        <view class="tiny">{{item.createdAt}} · {{item.categoryLabel}}</view>
+      </info-card>
+    </view>
   </view>
   <empty-state wx:else title="暂无通知" description="激活、审核、联系等关键动态会集中出现在这里。" />
 </view>

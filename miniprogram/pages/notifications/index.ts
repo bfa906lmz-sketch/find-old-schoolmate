@@ -24,4 +24,22 @@ Page({
       unreadCount: normalizedItems.filter((item) => !item.read).length,
     });
   },
+
+  async handleOpenNotification(event: any) {
+    const { id, read } = event.currentTarget.dataset;
+    if (!id || read) {
+      return;
+    }
+
+    try {
+      await notificationService.markRead(String(id));
+      const items = this.data.items.map((item: any) => (item.id === id ? { ...item, read: true } : item));
+      this.setData({
+        items,
+        unreadCount: items.filter((item: any) => !item.read).length,
+      });
+    } catch (error: any) {
+      wx.showToast({ title: error?.message || '通知状态更新失败', icon: 'none' });
+    }
+  },
 });
