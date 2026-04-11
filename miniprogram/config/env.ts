@@ -1,6 +1,6 @@
 import { DataSourceMode } from '../types/domain';
 
-export const DEFAULT_DATA_SOURCE: DataSourceMode = 'mock';
+export const DEFAULT_DATA_SOURCE: DataSourceMode = 'cloud';
 
 export const DATA_SOURCE_OPTIONS: Array<{ label: string; value: DataSourceMode; desc: string }> = [
   { label: 'Mock', value: 'mock', desc: '读取本地内存数据，适合页面联调与规则演练。' },
