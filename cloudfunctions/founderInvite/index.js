@@ -254,7 +254,7 @@ async function handleCreate(event) {
     return fail('该邀请对象已在待确认列表中', 'BAD_REQUEST', mapFounderInvite(duplicateResult.data[0]));
   }
 
-  const resolvedInviteeName = inviteeName || inviteeDoc.realName || `手机号尾号${inviteePhone.slice(-4)}`;
+  const resolvedInviteeName = inviteeName || inviteeDoc.realName || '';
   const createdAt = nowIso();
   const addResult = await db.collection(COLLECTIONS.founderInvites).add({
     data: {
@@ -291,7 +291,7 @@ async function handleCreate(event) {
     operatorId: inviterId,
     actionType: 'founder_invite_created',
     targetId: addResult._id,
-    detail: `向 ${resolvedInviteeName} 发送共同创始人邀请`,
+    detail: `向 ${resolvedInviteeName || `手机号尾号${inviteePhone.slice(-4)}`} 发送共同创始人邀请`,
     createdAt,
   });
 

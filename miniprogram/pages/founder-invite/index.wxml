@@ -1,10 +1,10 @@
 <view class="page">
   <view class="page-header">
     <view class="page-title">创始人邀请</view>
-    <view class="page-desc">{{className}} 需要第二位创始人确认后才能激活。</view>
+    <view class="page-desc">{{className}} 至少需要 1 位联合创始人确认后才能激活，也可以继续邀请多位联合创始人参与冷启动。</view>
   </view>
 
-  <info-card title="发起邀请" subtitle="只邀请可信的同班成员，避免误激活。">
+  <info-card title="发起邀请" subtitle="至少邀请 1 位可信同班成员完成激活，也可以邀请多位联合创始人共同参与。">
     <view wx:if="{{!hasClass}}" class="stack gap-12">
       <empty-state title="当前没有待处理班级" description="请先创建或选择一个待激活班级，再进入创始人邀请。" />
       <view class="button-secondary button-block" bindtap="handleOpenPending">回待激活页</view>
@@ -37,7 +37,7 @@
         <text class="form-label">说明</text>
         <textarea class="textarea" placeholder="说明为何适合作为共同创始人" value="{{inviteeNote}}" bindinput="handleNoteInput"></textarea>
       </view>
-      <view class="tiny muted">当前按已绑定的测试手机号邀请，系统会绑定到具体用户，只有对方本人能确认。</view>
+      <view class="tiny muted">当前按已绑定的测试手机号邀请，系统会绑定到具体用户，姓名仅作备注识别，留空也可提交，只有对方本人能确认。</view>
       <view class="button-primary button-block submit-button" bindtap="handleSubmit">发送邀请</view>
     </view>
   </info-card>
@@ -45,7 +45,7 @@
   <view class="section">
     <view class="section-title">邀请记录</view>
     <view wx:if="{{invites.length}}" class="stack gap-12">
-      <info-card wx:for="{{invites}}" wx:key="id" title="{{item.inviteeName}}" subtitle="{{item.inviteeNote}}" extra="{{item.status === 'accepted' ? '已确认' : '待确认'}}">
+      <info-card wx:for="{{invites}}" wx:key="id" title="{{item.inviteeName || '未填写姓名'}}" subtitle="{{item.inviteeNote}}" extra="{{item.status === 'accepted' ? '已确认' : '待确认'}}">
         <view wx:if="{{item.inviteePhoneMasked}}" class="tiny">识别方式：{{item.inviteePhoneMasked}}</view>
         <view class="row gap-12 wrap">
           <view wx:if="{{item.isPendingForMe}}" class="button-primary mini-button" data-invite-id="{{item.id}}" bindtap="handleAccept">确认成为共同创始人</view>
@@ -54,6 +54,6 @@
         </view>
       </info-card>
     </view>
-    <empty-state wx:else title="暂无邀请记录" description="邀请至少 1 位共同创始人确认。" />
+    <empty-state wx:else title="暂无邀请记录" description="至少邀请 1 位联合创始人确认，也可邀请多位。" />
   </view>
 </view>

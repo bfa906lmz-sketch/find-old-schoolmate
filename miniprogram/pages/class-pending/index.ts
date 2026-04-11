@@ -17,7 +17,8 @@ Page({
     tips: [] as string[],
     rules: [
       '第一个创建者创建后，班级进入待激活状态',
-      '必须再有 1 位可信创始人确认，班级才正式激活',
+      '至少再有 1 位可信联合创始人确认，班级才正式激活',
+      '激活门槛是至少 2 位创始人，不限制后续继续邀请更多联合创始人',
       '激活后才开放正式入班审核流',
     ],
   },
@@ -57,7 +58,7 @@ Page({
     );
     const canInvite = classGroup.status !== 'active' && classGroup.founderIds.includes(currentUserId);
     const tips = classGroup.status === 'active'
-      ? ['班级已满足双创始人确认，可继续进入班级内部页。']
+      ? ['班级已满足至少 2 位创始人确认，可继续进入班级内部页。']
       : hasPendingFounderInvite
         ? ['你已收到共同创始人邀请，可进入邀请页确认后完成激活。']
       : canInvite

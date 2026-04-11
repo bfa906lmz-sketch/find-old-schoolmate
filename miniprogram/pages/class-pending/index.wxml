@@ -4,7 +4,7 @@
     <view class="page-desc">{{className}} · {{schoolName}} · {{regionLabel}}</view>
   </view>
 
-  <info-card title="激活进度" subtitle="双创始人机制用于冷启动期降低误建。">
+  <info-card title="激活进度" subtitle="至少 2 位创始人共同确认，用于冷启动期降低误建，但不限制继续邀请更多联合创始人。">
     <view wx:if="{{!hasClass}}" class="stack gap-12">
       <empty-state title="当前还没有班级上下文" description="先从学校搜索结果进入班级，或先创建一个新班级。" />
       <view class="button-secondary button-block" bindtap="handleCreateClass">去创建班级</view>
@@ -30,8 +30,8 @@
 
   <info-card title="下一步">
     <view class="stack gap-12">
-      <view wx:if="{{hasClass && canInvite}}" class="button-primary button-block" bindtap="handleInviteFounder">继续邀请创始人</view>
-      <view wx:if="{{hasClass && hasPendingFounderInvite}}" class="button-primary button-block" bindtap="handleInviteFounder">查看并确认共同创始人邀请</view>
+      <view wx:if="{{hasClass && canInvite}}" class="button-primary button-block" bindtap="handleInviteFounder">继续邀请联合创始人</view>
+      <view wx:if="{{hasClass && hasPendingFounderInvite}}" class="button-primary button-block" bindtap="handleInviteFounder">查看并确认联合创始人邀请</view>
       <view wx:if="{{hasClass && !canInvite && status !== 'active'}}" class="button-secondary button-block" bindtap="handleViewClue">先回公开线索页查看</view>
       <view wx:if="{{hasClass && status === 'active'}}" class="button-secondary button-block" bindtap="handleViewInner">进入班级内部页</view>
       <view wx:if="{{hasClass}}" class="button-secondary button-block" bindtap="handleViewClue">查看公开线索页</view>

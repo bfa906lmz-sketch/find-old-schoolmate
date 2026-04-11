@@ -11,6 +11,7 @@ Page({
     relationDesc: '',
     materialsText: '',
     materialsImages: [] as string[],
+    imageNames: [] as string[],
     requestStatus: '',
     submitted: false,
     canSubmit: false,
@@ -46,6 +47,7 @@ Page({
             ? '你已有处理中 / 已通过 / 冷却中的申请，暂不能重复提交。'
             : '需填写关系说明，可补充文字与图片材料。',
       materialsImages: existingRequest?.materialsImages || [],
+      imageNames: (existingRequest?.materialsImages || []).map((item) => this.getImageName(item)),
     });
   },
 
@@ -55,6 +57,15 @@ Page({
 
   handleMaterialsInput(event: any) {
     this.setData({ materialsText: event.detail.value });
+  },
+
+  getImageName(path: string) {
+    if (!path) {
+      return '';
+    }
+    const normalized = String(path).split('?')[0];
+    const parts = normalized.split('/');
+    return parts[parts.length - 1] || normalized;
   },
 
   handleChooseImage() {
@@ -68,8 +79,10 @@ Page({
       sizeType: ['compressed'],
       sourceType: ['album', 'camera'],
       success: (result) => {
+        const nextImages = [...this.data.materialsImages, ...result.tempFilePaths].slice(0, 3);
         this.setData({
-          materialsImages: [...this.data.materialsImages, ...result.tempFilePaths].slice(0, 3),
+          materialsImages: nextImages,
+          imageNames: nextImages.map((item) => this.getImageName(item)),
         });
       },
     });
@@ -79,7 +92,10 @@ Page({
     const index = Number(event.currentTarget.dataset.index);
     const nextImages = [...this.data.materialsImages];
     nextImages.splice(index, 1);
-    this.setData({ materialsImages: nextImages });
+    this.setData({
+      materialsImages: nextImages,
+      imageNames: nextImages.map((item) => this.getImageName(item)),
+    });
   },
 
   async handleSubmit() {

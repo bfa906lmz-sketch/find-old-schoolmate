@@ -18,17 +18,17 @@
     <view class="form-item">
       <text class="form-label">图片材料</text>
       <view class="row wrap gap-12">
-        <view wx:for="{{materialsImages}}" wx:key="*this" class="image-chip">
+        <view wx:for="{{imageNames}}" wx:key="*this" class="image-chip">
           <text class="tiny image-name">{{item}}</text>
           <text class="image-remove" data-index="{{index}}" bindtap="handleRemoveImage">删除</text>
         </view>
       </view>
       <view class="button-secondary button-block image-action" bindtap="handleChooseImage">添加图片材料</view>
-      <view class="tiny">当前只保留本地临时文件路径，后续接云存储后替换成正式上传链路。</view>
+      <view class="tiny">当前仅保留本地临时图片材料用于提交预演，列表展示文件名，后续接云存储后替换成正式上传链路。</view>
     </view>
     <view class="{{canSubmit ? 'button-primary' : 'button-secondary'}} button-block" bindtap="handleSubmit">提交申请</view>
     <view wx:if="{{submitted}}" class="submitted-box">
-      已进入待审核队列。当前工程仅做文字材料和审核状态 mock，图片上传与实名校验待接云开发。
+      已进入待审核队列。当前工程已支持本地图片选取与提交预演，但正式云上传与实名校验仍待接入。
     </view>
   </info-card>
 
