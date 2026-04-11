@@ -70,7 +70,7 @@ Page({
       return;
     }
     if (!String(this.data.inviteeUserId || '').trim()) {
-      wx.showToast({ title: '请填写对方用户ID', icon: 'none' });
+      wx.showToast({ title: '请填写用户ID', icon: 'none' });
       return;
     }
     try {
