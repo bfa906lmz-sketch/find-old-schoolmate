@@ -364,9 +364,11 @@ async function handleCreate(event) {
   await safeAdd(db, COLLECTIONS.notifications, {
     toUserId: openid,
     title: '班级已创建',
-    content: `${displayName} 已创建，待第二创始人接受邀请后激活。`,
+    content: `${displayName} 已创建，请继续邀请至少 1 位联合创始人同意；达到 2 位创始人后再由你决定是否激活。`,
     category: 'class_group',
     read: false,
+    classId: addResult._id,
+    action: 'open_class_pending',
     createdAt,
   });
 
@@ -409,8 +411,15 @@ async function handleActivate(event) {
   if (!founderIds.includes(openid)) {
     return fail('仅创始人可激活班级', 'FORBIDDEN', { classId, founderIds });
   }
+  if ((classGroup.createdBy || '') !== openid) {
+    return fail('只有首创始人可决定是否激活班级', 'FORBIDDEN', {
+      classId,
+      createdBy: classGroup.createdBy || '',
+      operatorId: openid,
+    });
+  }
   if (founderIds.length < 2) {
-    return fail('班级至少需要两位创始人后才能激活', 'BAD_REQUEST', {
+    return fail('创始人至少达到 2 位后才能激活', 'BAD_REQUEST', {
       classId,
       founderIds,
       founderCount: founderIds.length,
@@ -439,9 +448,11 @@ async function handleActivate(event) {
       safeAdd(db, COLLECTIONS.notifications, {
         toUserId,
         title: '班级已激活',
-        content: `${classGroup.displayName || '目标班级'} 已激活，可开始处理入班申请。`,
+        content: `${classGroup.displayName || '目标班级'} 已由首创始人正式激活，可开始处理入班申请。`,
         category: 'class_group',
         read: false,
+        classId,
+        action: 'open_class_pending',
         createdAt: updatedAt,
       }),
     ),

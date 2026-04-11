@@ -65,7 +65,7 @@ export interface ServiceAdapter {
   };
   founderInvite: {
     listByClass(classId: string): Promise<ApiResult<FounderInvite[]>>;
-    create(payload: { classId: string; inviteeName: string; inviteeNote: string }): Promise<ApiResult<FounderInvite>>;
+    create(payload: { classId: string; inviteeUserId: string; inviteeNote: string }): Promise<ApiResult<FounderInvite>>;
     accept(inviteId: string): Promise<ApiResult<FounderInvite | undefined>>;
   };
   joinRequest: {

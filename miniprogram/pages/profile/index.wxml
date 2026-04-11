@@ -47,6 +47,11 @@
 
   <info-card title="当前归属">
     <view class="row-between">
+      <text class="muted">我的用户ID</text>
+      <text>{{userId || '未生成'}}</text>
+    </view>
+    <view class="button-secondary button-block profile-line" bindtap="handleCopyUserId">复制我的用户ID</view>
+    <view class="row-between">
       <text class="muted">学校</text>
       <text>{{schoolName}}</text>
     </view>

@@ -70,18 +70,6 @@ function uniqStrings(list) {
   return Array.from(new Set((Array.isArray(list) ? list : []).filter(Boolean).map((item) => String(item))));
 }
 
-function sanitizePhone(value) {
-  return String(value || '').replace(/\D+/g, '');
-}
-
-function maskPhone(value) {
-  const phone = sanitizePhone(value);
-  if (phone.length < 7) {
-    return '';
-  }
-  return `${phone.slice(0, 3)}****${phone.slice(-4)}`;
-}
-
 function mapFounderInvite(doc) {
   if (!doc) {
     return undefined;
@@ -92,6 +80,7 @@ function mapFounderInvite(doc) {
     inviterId: doc.inviterId || '',
     inviteeName: doc.inviteeName || '',
     inviteeUserId: doc.inviteeUserId || '',
+    inviteeLookupId: doc.inviteeLookupId || doc.inviteeUserId || '',
     inviteePhoneMasked: doc.inviteePhoneMasked || '',
     inviteeNote: doc.inviteeNote || '',
     status: doc.status || 'pending',
@@ -106,85 +95,6 @@ async function safeAdd(db, collectionName, data) {
   } catch (error) {
     console.warn(`${collectionName} add skipped`, error);
   }
-}
-
-async function ensureMembership(db, params) {
-  const { classId, userId, role, createdAt } = params;
-  const result = await db.collection(COLLECTIONS.memberships).where({ classId, userId }).limit(1).get();
-
-  if (result.data && result.data.length) {
-    const existing = result.data[0];
-    await db.collection(COLLECTIONS.memberships).doc(existing._id).update({
-      data: {
-        role: existing.role === 'founder' ? 'founder' : role,
-        verifiedStatus: 'verified',
-        isActive: true,
-        verifiedAt: createdAt,
-        updatedAt: createdAt,
-      },
-    });
-    return existing._id;
-  }
-
-  const addResult = await db.collection(COLLECTIONS.memberships).add({
-    data: {
-      userId,
-      classId,
-      role,
-      verifiedStatus: 'verified',
-      isActive: true,
-      joinedAt: createdAt,
-      verifiedAt: createdAt,
-      createdAt,
-      updatedAt: createdAt,
-    },
-  });
-  return addResult._id;
-}
-
-async function activateClassIfReady(db, classDoc, secondFounderId, updatedAt) {
-  const founderIds = uniqStrings([...(classDoc.founderIds || []), secondFounderId]);
-  const reviewerIds = uniqStrings([...(classDoc.reviewerIds || []), secondFounderId]);
-  const verifiedMemberCount = Math.max(Number(classDoc.verifiedMemberCount) || 0, founderIds.length, 2);
-
-  await db.collection(COLLECTIONS.classGroups).doc(classDoc._id).update({
-    data: {
-      status: 'active',
-      founderIds,
-      reviewerIds,
-      verifiedMemberCount,
-      updatedAt,
-    },
-  });
-
-  await ensureMembership(db, {
-    classId: classDoc._id,
-    userId: secondFounderId,
-    role: 'founder',
-    createdAt: updatedAt,
-  });
-
-  await Promise.all(
-    founderIds.map((founderId) =>
-      safeAdd(db, COLLECTIONS.notifications, {
-        toUserId: founderId,
-        title: '班级已激活',
-        content: `${classDoc.displayName} 已满足双创始人确认，可开放正式入班审核。`,
-        category: 'activation',
-        read: false,
-        createdAt: updatedAt,
-      }),
-    ),
-  );
-
-  await safeAdd(db, COLLECTIONS.auditLogs, {
-    classId: classDoc._id,
-    operatorId: secondFounderId,
-    actionType: 'class_group_activated',
-    targetId: classDoc._id,
-    detail: `${classDoc.displayName} 已由共同创始人确认并激活`,
-    createdAt: updatedAt,
-  });
 }
 
 async function handleList(event) {
@@ -204,15 +114,14 @@ async function handleCreate(event) {
   const db = getDb();
   const inviterId = getOpenId() || 'anonymous';
   const classId = String(event.classId || '').trim();
-  const inviteePhone = sanitizePhone(event.inviteePhone);
-  const inviteeName = String(event.inviteeName || '').trim();
+  const inviteeUserId = String(event.inviteeUserId || '').trim();
   const inviteeNote = String(event.inviteeNote || '').trim();
 
   if (!classId) {
     return fail('缺少班级信息', 'BAD_REQUEST');
   }
-  if (!inviteePhone) {
-    return fail('请填写对方测试手机号', 'BAD_REQUEST');
+  if (!inviteeUserId) {
+    return fail('请填写对方用户ID', 'BAD_REQUEST');
   }
 
   let classDoc;
@@ -227,18 +136,29 @@ async function handleCreate(event) {
     return fail('班级已激活，无需继续发送创始人邀请', 'BAD_REQUEST', { classId });
   }
   if (!uniqStrings(classDoc.founderIds || []).includes(inviterId)) {
-    return fail('仅创始人可发送共同创始人邀请', 'FORBIDDEN', { classId, inviterId });
+    return fail('仅创始人可发送联合创始人邀请', 'FORBIDDEN', { classId, inviterId });
   }
 
-  const inviteeResult = await db.collection(COLLECTIONS.users).where({ phoneTestValue: inviteePhone }).limit(1).get();
-  const inviteeDoc = inviteeResult.data && inviteeResult.data[0];
+  let inviteeDoc;
+  try {
+    const inviteeResult = await db.collection(COLLECTIONS.users).doc(inviteeUserId).get();
+    inviteeDoc = {
+      _id: inviteeUserId,
+      ...(inviteeResult.data || {}),
+    };
+  } catch (error) {
+    inviteeDoc = null;
+  }
   if (!inviteeDoc || !inviteeDoc._id) {
-    return fail('未找到对应手机号的用户，请确认对方已完成测试手机号绑定', 'NOT_FOUND', {
-      inviteePhoneMasked: maskPhone(inviteePhone),
+    return fail('未找到对应用户ID，请让对方从“我的”页面复制正确ID', 'NOT_FOUND', {
+      inviteeUserId,
     });
   }
   if (inviteeDoc._id === inviterId) {
-    return fail('不能邀请自己成为第二创始人', 'BAD_REQUEST', { classId, inviterId });
+    return fail('不能邀请自己成为联合创始人', 'BAD_REQUEST', { classId, inviterId });
+  }
+  if (uniqStrings(classDoc.founderIds || []).includes(inviteeDoc._id)) {
+    return fail('对方已经在创始人名单中，无需重复邀请', 'BAD_REQUEST', { classId, inviteeUserId });
   }
 
   const duplicateResult = await db
@@ -254,7 +174,7 @@ async function handleCreate(event) {
     return fail('该邀请对象已在待确认列表中', 'BAD_REQUEST', mapFounderInvite(duplicateResult.data[0]));
   }
 
-  const resolvedInviteeName = inviteeName || inviteeDoc.realName || '';
+  const resolvedInviteeName = inviteeDoc.realName || inviteeUserId;
   const createdAt = nowIso();
   const addResult = await db.collection(COLLECTIONS.founderInvites).add({
     data: {
@@ -262,7 +182,7 @@ async function handleCreate(event) {
       inviterId,
       inviteeName: resolvedInviteeName,
       inviteeUserId: inviteeDoc._id,
-      inviteePhoneMasked: maskPhone(inviteePhone),
+      inviteeLookupId: inviteeUserId,
       inviteeNote,
       status: 'pending',
       createdAt,
@@ -272,17 +192,21 @@ async function handleCreate(event) {
 
   await safeAdd(db, COLLECTIONS.notifications, {
     toUserId: inviterId,
-    title: '已发送共同创始人邀请',
-    content: `${classDoc.displayName} 已向 ${resolvedInviteeName} 发起确认邀请。`,
+    title: '已发送联合创始人邀请',
+    content: `${classDoc.displayName} 已向 ${resolvedInviteeName} 发起联合创始人邀请。`,
     category: 'activation',
+    classId,
+    action: 'open_class_pending',
     read: false,
     createdAt,
   });
   await safeAdd(db, COLLECTIONS.notifications, {
     toUserId: inviteeDoc._id,
-    title: '收到共同创始人邀请',
-    content: `${classDoc.displayName} 邀请你确认成为共同创始人。`,
+    title: '收到联合创始人邀请',
+    content: `${classDoc.displayName} 邀请你成为联合创始人，请先查看并决定是否同意。`,
     category: 'activation',
+    classId,
+    action: 'open_founder_invite',
     read: false,
     createdAt,
   });
@@ -291,7 +215,7 @@ async function handleCreate(event) {
     operatorId: inviterId,
     actionType: 'founder_invite_created',
     targetId: addResult._id,
-    detail: `向 ${resolvedInviteeName || `手机号尾号${inviteePhone.slice(-4)}`} 发送共同创始人邀请`,
+    detail: `向 ${resolvedInviteeName}（${inviteeUserId}）发送联合创始人邀请`,
     createdAt,
   });
 
@@ -302,7 +226,7 @@ async function handleCreate(event) {
       inviterId,
       inviteeName: resolvedInviteeName,
       inviteeUserId: inviteeDoc._id,
-      inviteePhoneMasked: maskPhone(inviteePhone),
+      inviteeLookupId: inviteeUserId,
       inviteeNote,
       status: 'pending',
       createdAt,
@@ -337,22 +261,9 @@ async function handleAccept(event) {
     return fail('当前邀请状态不可确认', 'BAD_REQUEST', mapFounderInvite(inviteDoc));
   }
 
-  let resolvedInviteeUserId = inviteDoc.inviteeUserId || '';
-  if (!resolvedInviteeUserId) {
-    let acceptorUserDoc;
-    try {
-      const result = await db.collection(COLLECTIONS.users).doc(acceptorId).get();
-      acceptorUserDoc = result.data || {};
-    } catch (error) {
-      return fail('该邀请来自旧版本流程，请由创始人重新发起新邀请', 'BAD_REQUEST', mapFounderInvite(inviteDoc));
-    }
-    if ((acceptorUserDoc.realName || '') !== (inviteDoc.inviteeName || '')) {
-      return fail('只有被邀请人本人可确认该共同创始人邀请', 'FORBIDDEN', mapFounderInvite(inviteDoc));
-    }
-    resolvedInviteeUserId = acceptorId;
-  }
-  if (resolvedInviteeUserId !== acceptorId) {
-    return fail('只有被邀请人本人可确认该共同创始人邀请', 'FORBIDDEN', mapFounderInvite(inviteDoc));
+  const resolvedInviteeUserId = inviteDoc.inviteeUserId || '';
+  if (!resolvedInviteeUserId || resolvedInviteeUserId !== acceptorId) {
+    return fail('只有被邀请人本人可确认该联合创始人邀请', 'FORBIDDEN', mapFounderInvite(inviteDoc));
   }
 
   let classDoc;
@@ -364,27 +275,11 @@ async function handleAccept(event) {
   }
 
   if (classDoc.status === 'active') {
-    await db.collection(COLLECTIONS.founderInvites).doc(inviteId).update({
-      data: {
-        status: 'accepted',
-        inviteeUserId: resolvedInviteeUserId,
-        acceptedBy: acceptorId,
-        updatedAt: nowIso(),
-      },
-    });
-    return ok(
-      mapFounderInvite({
-        ...inviteDoc,
-        _id: inviteId,
-        status: 'accepted',
-        inviteeUserId: resolvedInviteeUserId,
-        acceptedBy: acceptorId,
-      }),
-      ['Invite accepted after class was already active; class state left unchanged.'],
-    );
+    return fail('班级已激活，无需再确认该邀请', 'BAD_REQUEST', { classId: inviteDoc.classId, inviteId });
   }
 
   const updatedAt = nowIso();
+  const founderIds = uniqStrings([...(classDoc.founderIds || []), acceptorId]);
   await db.collection(COLLECTIONS.founderInvites).doc(inviteId).update({
     data: {
       status: 'accepted',
@@ -393,15 +288,40 @@ async function handleAccept(event) {
       updatedAt,
     },
   });
+  await db.collection(COLLECTIONS.classGroups).doc(inviteDoc.classId).update({
+    data: {
+      founderIds,
+      updatedAt,
+    },
+  });
 
-  await activateClassIfReady(db, { ...classDoc, _id: classDoc._id || inviteDoc.classId }, acceptorId, updatedAt);
+  await safeAdd(db, COLLECTIONS.notifications, {
+    toUserId: inviteDoc.inviterId,
+    title: '联合创始人已同意邀请',
+    content: `${classDoc.displayName} 的联合创始人邀请已被接受。若创始人已达 2 位，首创始人现在可决定是否激活班级。`,
+    category: 'activation',
+    classId: inviteDoc.classId,
+    action: 'open_class_pending',
+    read: false,
+    createdAt: updatedAt,
+  });
+  await safeAdd(db, COLLECTIONS.notifications, {
+    toUserId: acceptorId,
+    title: '你已同意成为联合创始人',
+    content: `${classDoc.displayName} 已记录你的同意，等待首创始人决定是否正式激活班级。`,
+    category: 'activation',
+    classId: inviteDoc.classId,
+    action: 'open_class_pending',
+    read: false,
+    createdAt: updatedAt,
+  });
 
   await safeAdd(db, COLLECTIONS.auditLogs, {
     classId: inviteDoc.classId,
     operatorId: acceptorId,
     actionType: 'founder_invite_accepted',
     targetId: inviteId,
-    detail: `共同创始人邀请已确认：${inviteDoc.inviteeName}`,
+    detail: `联合创始人邀请已确认：${inviteDoc.inviteeName}，等待首创始人决定是否激活`,
     createdAt: updatedAt,
   });
 

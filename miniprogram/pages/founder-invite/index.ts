@@ -6,9 +6,7 @@ Page({
   data: {
     className: '未选择班级',
     currentUserId: '',
-    currentUserName: '',
-    inviteePhone: '',
-    inviteeName: '',
+    inviteeUserId: '',
     inviteeNote: '',
     invites: [] as any[],
     status: 'pending_activation',
@@ -41,16 +39,13 @@ Page({
       userService.getCurrentUser(),
     ]);
     const currentUserId = currentUser.id;
-    const currentUserName = currentUser.realName;
     const normalizedInvites = invites.map((item) => ({
       ...item,
-      isPendingForMe:
-        item.status === 'pending' && (item.inviteeUserId === currentUserId || (!item.inviteeUserId && item.inviteeName === currentUserName)),
+      isPendingForMe: item.status === 'pending' && item.inviteeUserId === currentUserId,
     }));
     this.setData({
       className: classGroup.displayName,
       currentUserId,
-      currentUserName,
       invites: normalizedInvites,
       status: classGroup.status,
       founderCount: classGroup.founderIds.length,
@@ -61,12 +56,8 @@ Page({
     });
   },
 
-  handlePhoneInput(event: any) {
-    this.setData({ inviteePhone: event.detail.value });
-  },
-
-  handleNameInput(event: any) {
-    this.setData({ inviteeName: event.detail.value });
+  handleUserIdInput(event: any) {
+    this.setData({ inviteeUserId: event.detail.value });
   },
 
   handleNoteInput(event: any) {
@@ -78,19 +69,18 @@ Page({
       wx.showToast({ title: '当前状态不可再发邀请', icon: 'none' });
       return;
     }
-    if (!String(this.data.inviteePhone || '').trim()) {
-      wx.showToast({ title: '请填写对方测试手机号', icon: 'none' });
+    if (!String(this.data.inviteeUserId || '').trim()) {
+      wx.showToast({ title: '请填写对方用户ID', icon: 'none' });
       return;
     }
     try {
       await founderInviteService.create({
         classId: appStore.getState().selectedClassId,
-        inviteePhone: this.data.inviteePhone.trim(),
-        inviteeName: this.data.inviteeName.trim(),
+        inviteeUserId: this.data.inviteeUserId.trim(),
         inviteeNote: this.data.inviteeNote.trim(),
       });
       wx.showToast({ title: '邀请已发送', icon: 'success' });
-      this.setData({ inviteePhone: '', inviteeName: '', inviteeNote: '' });
+      this.setData({ inviteeUserId: '', inviteeNote: '' });
       this.onShow();
     } catch (error: any) {
       wx.showToast({ title: error?.message || '发送邀请失败', icon: 'none' });
@@ -101,7 +91,7 @@ Page({
     const inviteId = event.currentTarget.dataset.inviteId;
     try {
       await founderInviteService.accept(inviteId);
-      wx.showToast({ title: '已确认，班级状态已更新', icon: 'success' });
+      wx.showToast({ title: '已同意邀请，等待首创始人决定是否激活', icon: 'success' });
       await this.onShow();
     } catch (error: any) {
       wx.showToast({ title: error?.message || '确认失败', icon: 'none' });

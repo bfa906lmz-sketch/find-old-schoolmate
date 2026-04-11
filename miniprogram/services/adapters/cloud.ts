@@ -384,9 +384,6 @@ export const cloudAdapter: ServiceAdapter = {
         action: 'accept',
         inviteId,
       });
-      if (cloudResult?.success) {
-        appStore.setRole('founder');
-      }
       if (cloudResult) {
         return cloudResult;
       }

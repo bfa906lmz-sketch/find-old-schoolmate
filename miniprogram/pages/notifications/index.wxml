@@ -5,7 +5,7 @@
   </view>
 
   <view wx:if="{{items.length}}" class="stack">
-    <view wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" data-read="{{item.read}}" bindtap="handleOpenNotification">
+    <view wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" data-read="{{item.read}}" data-class-id="{{item.classId}}" data-action="{{item.action}}" bindtap="handleOpenNotification">
       <info-card title="{{item.title}}" subtitle="{{item.content}}" extra="{{item.read ? '已读' : '未读'}}">
         <view class="tiny">{{item.createdAt}} · {{item.categoryLabel}}</view>
       </info-card>

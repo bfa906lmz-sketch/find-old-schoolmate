@@ -78,6 +78,8 @@ function mapNotification(doc) {
     title: doc.title || '',
     content: doc.content || '',
     category: sanitizeCategory(doc.category),
+    classId: doc.classId || '',
+    action: doc.action || '',
     createdAt: doc.createdAt || '',
     read: !!doc.read,
   };

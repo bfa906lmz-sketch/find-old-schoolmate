@@ -6,6 +6,7 @@ import { roleLabel } from '../../utils/format';
 
 Page({
   data: {
+    userId: '',
     userName: '未登录',
     intro: '先完成微信登录，再继续绑定手机号和初始化档案。',
     actingRole: '',
@@ -36,6 +37,7 @@ Page({
 
     if (session.loginStatus === 'anonymous') {
       this.setData({
+        userId: '',
         userName: '未登录',
         intro: '先完成微信登录，再继续绑定手机号和初始化档案。',
         actingRole: roleLabel(state.actingRole),
@@ -56,6 +58,7 @@ Page({
     ]);
 
     this.setData({
+      userId: user.id,
       userName: user.realName,
       intro: user.intro,
       actingRole: roleLabel(state.actingRole),
@@ -112,5 +115,18 @@ Page({
   handleNavigate(event: any) {
     const route = event.currentTarget.dataset.route;
     wx.navigateTo({ url: route });
+  },
+
+  handleCopyUserId() {
+    if (!this.data.userId) {
+      wx.showToast({ title: '当前暂无可复制的用户ID', icon: 'none' });
+      return;
+    }
+    wx.setClipboardData({
+      data: this.data.userId,
+      success: () => {
+        wx.showToast({ title: '用户ID已复制', icon: 'success' });
+      },
+    });
   },
 });

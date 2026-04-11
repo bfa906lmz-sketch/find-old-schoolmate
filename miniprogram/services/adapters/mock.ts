@@ -219,25 +219,26 @@ function syncCrossClassLeadForUser(user: User) {
   });
 }
 
-function activateClassInternal(classId: string, secondFounderId?: string): ClassGroup | undefined {
+function activateClassInternal(classId: string): ClassGroup | undefined {
   const target = classGroups.find((item) => item.id === classId);
   if (!target) {
     return undefined;
   }
-  const founderId = secondFounderId || 'u-chenyan';
-  if (!target.founderIds.includes(founderId)) {
-    target.founderIds.push(founderId);
-  }
-  if (!target.reviewerIds.includes(founderId)) {
-    target.reviewerIds.push(founderId);
-  }
-  ensureMembership(founderId, classId, 'reviewer');
+  const founderIds = Array.from(new Set(target.founderIds));
+  founderIds.forEach((founderId) => {
+    if (!target.reviewerIds.includes(founderId)) {
+      target.reviewerIds.push(founderId);
+    }
+    ensureMembership(founderId, classId, founderId === target.createdBy ? 'founder' : 'reviewer');
+  });
   target.status = 'active';
-  target.verifiedMemberCount = Math.max(target.verifiedMemberCount, 2);
+  target.verifiedMemberCount = Math.max(target.verifiedMemberCount, founderIds.length, 2);
   pushNotification({
     title: '班级已激活',
-    content: `${target.displayName} 已满足双创始人确认，可开放正式入班审核。`,
+    content: `${target.displayName} 已由首创始人正式激活，可开放入班审核。`,
     category: 'activation',
+    classId,
+    action: 'open_class_pending',
     read: false,
   });
   return target;
@@ -576,15 +577,30 @@ export const mockAdapter: ServiceAdapter = {
         appStore.setRole('founder');
         pushNotification({
           title: '班级已创建，等待激活',
-          content: `${item.displayName} 已创建成功，请继续邀请至少 1 位共同创始人确认。`,
+          content: `${item.displayName} 已创建成功，请继续邀请至少 1 位联合创始人同意，达到 2 位创始人后再由你决定是否激活。`,
           category: 'activation',
+          classId: item.id,
+          action: 'open_class_pending',
           read: false,
         });
         return ok({ item, duplicates: [] });
       });
     },
     activate(classId) {
-      return asyncResult(() => ok(activateClassInternal(classId)));
+      return asyncResult(() => {
+        const currentUser = ensureCurrentUser();
+        const classGroup = classGroups.find((item) => item.id === classId);
+        if (!classGroup) {
+          return fail('未找到班级', 'NOT_FOUND', undefined);
+        }
+        if (classGroup.createdBy !== currentUser.id) {
+          return fail('只有首创始人可决定是否激活班级', 'FORBIDDEN', undefined);
+        }
+        if (classGroup.founderIds.length < 2) {
+          return fail('创始人至少达到 2 位后才能激活', 'BAD_REQUEST', undefined);
+        }
+        return ok(activateClassInternal(classId));
+      });
     },
     promoteReviewer(classId, userId) {
       return asyncResult(() => {
@@ -651,11 +667,15 @@ export const mockAdapter: ServiceAdapter = {
         if (classGroup.status === 'active') {
           return fail('班级已激活，无需继续发送创始人邀请', 'BAD_REQUEST', undefined);
         }
-        const inviteeUser =
-          users.find((item: any) => String(item.phoneTestValue || '') === String(payload.inviteePhone || '').trim()) ||
-          users.find((item) => item.realName === String(payload.inviteeName || '').trim());
+        const inviteeUser = users.find((item) => item.id === String(payload.inviteeUserId || '').trim());
         if (!inviteeUser) {
-          return fail('未找到对应手机号的用户，请确认对方已完成测试手机号绑定', 'NOT_FOUND', undefined);
+          return fail('未找到对应用户ID，请让对方从“我的”页面复制正确ID', 'NOT_FOUND', undefined);
+        }
+        if (inviteeUser.id === appStore.getState().currentUserId) {
+          return fail('不能邀请自己成为联合创始人', 'BAD_REQUEST', undefined);
+        }
+        if (classGroup.founderIds.includes(inviteeUser.id)) {
+          return fail('对方已经在创始人名单中，无需重复邀请', 'BAD_REQUEST', undefined);
         }
         const duplicateInvite = founderInvites.find(
           (item) => item.classId === payload.classId && item.status === 'pending' && item.inviteeUserId === inviteeUser.id,
@@ -663,23 +683,32 @@ export const mockAdapter: ServiceAdapter = {
         if (duplicateInvite) {
           return fail('该邀请对象已在待确认列表中', 'BAD_REQUEST', undefined);
         }
-        const phone = String(payload.inviteePhone || '').trim();
         const item: FounderInvite = {
           id: makeId('invite'),
           classId: payload.classId,
           inviterId: appStore.getState().currentUserId,
           status: 'pending',
           createdAt: new Date().toISOString(),
-          inviteeName: String(payload.inviteeName || '').trim() || inviteeUser.realName,
+          inviteeName: inviteeUser.realName,
           inviteeUserId: inviteeUser.id,
-          inviteePhoneMasked: phone ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : '',
+          inviteeLookupId: inviteeUser.id,
           inviteeNote: payload.inviteeNote,
         };
         founderInvites.unshift(item);
         pushNotification({
-          title: '已发送共同创始人邀请',
-          content: `${classGroup.displayName} 已向 ${item.inviteeName} 发起确认邀请。`,
+          title: '已发送联合创始人邀请',
+          content: `${classGroup.displayName} 已向 ${item.inviteeName} 发起联合创始人邀请。`,
           category: 'activation',
+          classId: payload.classId,
+          action: 'open_class_pending',
+          read: false,
+        });
+        pushNotification({
+          title: '收到联合创始人邀请',
+          content: `${classGroup.displayName} 邀请你成为联合创始人，请先查看并决定是否同意。`,
+          category: 'activation',
+          classId: payload.classId,
+          action: 'open_founder_invite',
           read: false,
         });
         return ok(item);
@@ -692,11 +721,33 @@ export const mockAdapter: ServiceAdapter = {
           return fail('未找到邀请记录', 'NOT_FOUND', undefined);
         }
         if (item.inviteeUserId && item.inviteeUserId !== appStore.getState().currentUserId) {
-          return fail('只有被邀请人本人可确认该共同创始人邀请', 'FORBIDDEN', undefined);
+          return fail('只有被邀请人本人可确认该联合创始人邀请', 'FORBIDDEN', undefined);
         }
         item.status = 'accepted';
-        const secondFounder = item.inviteeUserId || users.find((user) => user.realName === item.inviteeName)?.id || 'u-chenyan';
-        activateClassInternal(item.classId, secondFounder);
+        const classGroup = classGroups.find((group) => group.id === item.classId);
+        if (!classGroup) {
+          return fail('未找到待激活班级', 'NOT_FOUND', undefined);
+        }
+        const acceptorId = item.inviteeUserId || appStore.getState().currentUserId;
+        if (!classGroup.founderIds.includes(acceptorId)) {
+          classGroup.founderIds.push(acceptorId);
+        }
+        pushNotification({
+          title: '联合创始人已同意邀请',
+          content: `${classGroup.displayName} 的联合创始人邀请已被接受。若创始人已达 2 位，首创始人现在可决定是否激活班级。`,
+          category: 'activation',
+          classId: item.classId,
+          action: 'open_class_pending',
+          read: false,
+        });
+        pushNotification({
+          title: '你已同意成为联合创始人',
+          content: `${classGroup.displayName} 已记录你的同意，等待首创始人决定是否正式激活班级。`,
+          category: 'activation',
+          classId: item.classId,
+          action: 'open_class_pending',
+          read: false,
+        });
         return ok(item);
       });
     },

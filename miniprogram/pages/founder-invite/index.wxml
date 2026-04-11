@@ -1,10 +1,10 @@
 <view class="page">
   <view class="page-header">
     <view class="page-title">创始人邀请</view>
-    <view class="page-desc">{{className}} 至少需要 1 位联合创始人确认后才能激活，也可以继续邀请多位联合创始人参与冷启动。</view>
+    <view class="page-desc">{{className}} 至少需要 1 位联合创始人先同意邀请，创始人达到 2 位后，再由首创始人手动决定是否激活班级。</view>
   </view>
 
-  <info-card title="发起邀请" subtitle="至少邀请 1 位可信同班成员完成激活，也可以邀请多位联合创始人共同参与。">
+  <info-card title="发起邀请" subtitle="改为按用户ID邀请，避免把手机号混入邀请链路；收到邀请的人需先明确同意。">
     <view wx:if="{{!hasClass}}" class="stack gap-12">
       <empty-state title="当前没有待处理班级" description="请先创建或选择一个待激活班级，再进入创始人邀请。" />
       <view class="button-secondary button-block" bindtap="handleOpenPending">回待激活页</view>
@@ -20,24 +20,20 @@
     </view>
 
     <view wx:elif="{{hasPendingInviteForMe}}" class="stack gap-12">
-      <view class="submitted-box">你已收到这条共同创始人邀请。请在下方“邀请记录”中确认，确认后班级会自动激活。</view>
+      <view class="submitted-box">你已收到这条联合创始人邀请。请在下方“邀请记录”中明确同意；同意后只会计入创始人名单，不会自动激活班级。</view>
       <view class="button-secondary button-block" bindtap="handleOpenPending">返回待激活页</view>
     </view>
 
     <view wx:else>
       <view class="form-item">
-        <text class="form-label">对方测试手机号</text>
-        <input class="input" type="number" placeholder="请输入对方已绑定的测试手机号" value="{{inviteePhone}}" bindinput="handlePhoneInput" />
-      </view>
-      <view class="form-item">
-        <text class="form-label">对方姓名（选填）</text>
-        <input class="input" placeholder="用于备注识别，例如：王琳" value="{{inviteeName}}" bindinput="handleNameInput" />
+        <text class="form-label">对方用户ID</text>
+        <input class="input" placeholder="请输入对方用户ID，例如：u-chenyan" value="{{inviteeUserId}}" bindinput="handleUserIdInput" />
       </view>
       <view class="form-item">
         <text class="form-label">说明</text>
-        <textarea class="textarea" placeholder="说明为何适合作为共同创始人" value="{{inviteeNote}}" bindinput="handleNoteInput"></textarea>
+        <textarea class="textarea" placeholder="说明为何适合作为联合创始人" value="{{inviteeNote}}" bindinput="handleNoteInput"></textarea>
       </view>
-      <view class="tiny muted">当前按已绑定的测试手机号邀请，系统会绑定到具体用户，姓名仅作备注识别，留空也可提交，只有对方本人能确认。</view>
+      <view class="tiny muted">让对方去“我的”页面复制用户ID给你。邀请发出后，对方会收到通知，只有对方本人确认同意后才会计入创始人名单。</view>
       <view class="button-primary button-block submit-button" bindtap="handleSubmit">发送邀请</view>
     </view>
   </info-card>
@@ -45,11 +41,11 @@
   <view class="section">
     <view class="section-title">邀请记录</view>
     <view wx:if="{{invites.length}}" class="stack gap-12">
-      <info-card wx:for="{{invites}}" wx:key="id" title="{{item.inviteeName || '未填写姓名'}}" subtitle="{{item.inviteeNote}}" extra="{{item.status === 'accepted' ? '已确认' : '待确认'}}">
-        <view wx:if="{{item.inviteePhoneMasked}}" class="tiny">识别方式：{{item.inviteePhoneMasked}}</view>
+      <info-card wx:for="{{invites}}" wx:key="id" title="{{item.inviteeName || item.inviteeUserId || '未识别用户'}}" subtitle="{{item.inviteeNote}}" extra="{{item.status === 'accepted' ? '已同意' : '待同意'}}">
+        <view wx:if="{{item.inviteeLookupId}}" class="tiny">用户ID：{{item.inviteeLookupId}}</view>
         <view class="row gap-12 wrap">
-          <view wx:if="{{item.isPendingForMe}}" class="button-primary mini-button" data-invite-id="{{item.id}}" bindtap="handleAccept">确认成为共同创始人</view>
-          <view wx:elif="{{item.status === 'pending'}}" class="tiny muted">待对方本人登录后确认</view>
+          <view wx:if="{{item.isPendingForMe}}" class="button-primary mini-button" data-invite-id="{{item.id}}" bindtap="handleAccept">同意成为联合创始人</view>
+          <view wx:elif="{{item.status === 'pending'}}" class="tiny muted">待对方从通知中确认同意</view>
           <view class="button-secondary mini-button" bindtap="handleOpenPending">返回待激活页</view>
         </view>
       </info-card>

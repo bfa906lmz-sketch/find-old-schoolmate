@@ -109,6 +109,7 @@ export interface FounderInvite {
   inviterId: string;
   inviteeName: string;
   inviteeUserId?: string;
+  inviteeLookupId?: string;
   inviteePhoneMasked?: string;
   acceptedBy?: string;
   inviteeNote: string;
@@ -154,6 +155,8 @@ export interface NotificationItem {
   title: string;
   content: string;
   category: 'review' | 'system' | 'contact' | 'activation' | 'class_group';
+  classId?: string;
+  action?: 'open_founder_invite' | 'open_class_pending';
   createdAt: string;
   read: boolean;
 }
