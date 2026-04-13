@@ -308,21 +308,24 @@ export const cloudAdapter: ServiceAdapter = {
       };
     },
     async create(payload: ClassGroupCreateRequest) {
-      const cloudResult = await callCloudFunction<{ item?: any; duplicates: any[] }>(CLOUD_FUNCTIONS.classGroup, {
+      const cloudResult = await callCloudFunction<any>(CLOUD_FUNCTIONS.classGroup, {
         action: 'create',
         ...payload,
       });
-      if (cloudResult?.success && cloudResult.data?.item) {
-        appStore.setClass(cloudResult.data.item.id);
+      if (cloudResult?.success) {
+        const classId = cloudResult.data?.item?.id || cloudResult.data?.id;
+        if (classId) {
+          appStore.setClass(classId);
+        }
         appStore.setRole('founder');
+        return cloudResult;
       }
       if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.classGroup.create(payload)),
-        meta: fallbackMeta(['Class create fell back to mock because the classGroup cloud function is unavailable.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the classGroup cloud function to create classes.', [
+        'Deploy cloudfunctions/classGroup before creating classes in cloud mode.',
+      ]);
     },
     async activate(classId) {
       const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.classGroup, {
@@ -332,10 +335,9 @@ export const cloudAdapter: ServiceAdapter = {
       if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.classGroup.activate(classId)),
-        meta: fallbackMeta(['Class activate fell back to mock because the classGroup cloud function is unavailable.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the classGroup cloud function to activate classes.', [
+        'Deploy cloudfunctions/classGroup before activating classes in cloud mode.',
+      ]);
     },
     async promoteReviewer(classId, userId) {
       const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.classGroup, {
@@ -374,10 +376,9 @@ export const cloudAdapter: ServiceAdapter = {
       if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.founderInvite.create(payload)),
-        meta: fallbackMeta(['Founder invite create fell back to mock because the founderInvite cloud function is unavailable.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the founderInvite cloud function to create founder invites.', [
+        'Deploy cloudfunctions/founderInvite before sending founder invites in cloud mode.',
+      ]);
     },
     async accept(inviteId) {
       const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.founderInvite, {
@@ -387,10 +388,9 @@ export const cloudAdapter: ServiceAdapter = {
       if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.founderInvite.accept(inviteId)),
-        meta: fallbackMeta(['Founder invite accept fell back to mock because the founderInvite cloud function is unavailable.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the founderInvite cloud function to accept founder invites.', [
+        'Deploy cloudfunctions/founderInvite before accepting founder invites in cloud mode.',
+      ]);
     },
   },
   joinRequest: {
@@ -414,14 +414,14 @@ export const cloudAdapter: ServiceAdapter = {
       });
       if (cloudResult?.success) {
         appStore.setRole('applicant');
+        return cloudResult;
       }
       if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.joinRequest.submit(payload)),
-        meta: fallbackMeta(['Join request submit fell back to mock because the joinRequest cloud function is unavailable.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the joinRequest cloud function to submit join requests.', [
+        'Deploy cloudfunctions/joinRequest before submitting join requests in cloud mode.',
+      ]);
     },
     async review(requestId: string, decision: ReviewDecision) {
       const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.joinRequest, {
@@ -432,10 +432,9 @@ export const cloudAdapter: ServiceAdapter = {
       if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.joinRequest.review(requestId, decision)),
-        meta: fallbackMeta(['Join request review fell back to mock because the joinRequest cloud function is unavailable.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the joinRequest cloud function to review join requests.', [
+        'Deploy cloudfunctions/joinRequest before reviewing join requests in cloud mode.',
+      ]);
     },
     async remind(classId: string) {
       const cloudResult = await callCloudFunction(CLOUD_FUNCTIONS.joinRequest, {
@@ -445,10 +444,9 @@ export const cloudAdapter: ServiceAdapter = {
       if (cloudResult) {
         return cloudResult;
       }
-      return {
-        ...(await mockAdapter.joinRequest.remind(classId)),
-        meta: fallbackMeta(['Join request reminder fell back to mock because the joinRequest cloud function is unavailable.']),
-      };
+      return cloudUnavailableResult('Cloud mode requires the joinRequest cloud function to send review reminders.', [
+        'Deploy cloudfunctions/joinRequest before reminding reviewers in cloud mode.',
+      ]);
     },
   },
   messageBoard: {
