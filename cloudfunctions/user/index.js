@@ -12,6 +12,7 @@ const FUNCTION_NAME = 'user';
 const COLLECTIONS = {
   users: 'users',
   memberships: 'memberships',
+  classGroups: 'classGroups',
 };
 
 function makeMeta(todo = []) {
@@ -151,6 +152,30 @@ async function loadClassIds(db, userId) {
   return Array.from(new Set((result.data || []).map((item) => item.classId).filter(Boolean)));
 }
 
+async function loadClassGroup(db, classId) {
+  if (!classId) {
+    return undefined;
+  }
+  try {
+    const result = await db.collection(COLLECTIONS.classGroups).doc(classId).get();
+    return {
+      _id: classId,
+      ...(result.data || {}),
+    };
+  } catch (error) {
+    return undefined;
+  }
+}
+
+async function loadActiveClassIds(db, userId) {
+  const classIds = await loadClassIds(db, userId);
+  if (!classIds.length) {
+    return [];
+  }
+  const classGroups = await Promise.all(classIds.map((classId) => loadClassGroup(db, classId)));
+  return classGroups.filter((item) => item && item.status === 'active').map((item) => item._id);
+}
+
 async function hasVerifiedMembership(db, userId, classId) {
   if (!userId || !classId) {
     return false;
@@ -167,13 +192,13 @@ async function hasVerifiedMembership(db, userId, classId) {
   return Array.isArray(result.data) && result.data.length > 0;
 }
 
-async function hasSharedVerifiedClass(db, leftUserId, rightUserId) {
+async function hasSharedActiveClass(db, leftUserId, rightUserId) {
   if (!leftUserId || !rightUserId) {
     return false;
   }
   const [leftClassIds, rightClassIds] = await Promise.all([
-    loadClassIds(db, leftUserId),
-    loadClassIds(db, rightUserId),
+    loadActiveClassIds(db, leftUserId),
+    loadActiveClassIds(db, rightUserId),
   ]);
   const rightClassIdSet = new Set(rightClassIds);
   return leftClassIds.some((classId) => rightClassIdSet.has(classId));
@@ -182,7 +207,7 @@ async function hasSharedVerifiedClass(db, leftUserId, rightUserId) {
 async function ensureUserDoc(db, userId) {
   try {
     const result = await db.collection(COLLECTIONS.users).doc(userId).get();
-    const classIds = await loadClassIds(db, userId);
+    const classIds = await loadActiveClassIds(db, userId);
     await db.collection(COLLECTIONS.users).doc(userId).update({
       data: {
         openid: result.data && result.data.openid ? result.data.openid : userId,
@@ -243,7 +268,7 @@ async function handleGetById(event) {
     return ok(undefined);
   }
   if (openid !== userId) {
-    const canReadUser = await hasSharedVerifiedClass(db, openid, userId);
+    const canReadUser = await hasSharedActiveClass(db, openid, userId);
     if (!canReadUser) {
       return ok(undefined);
     }
@@ -274,7 +299,8 @@ async function handleListClassMembers(event) {
   if (!openid) {
     return fail('缺少用户身份', 'UNAUTHORIZED');
   }
-  const canReadMembers = await hasVerifiedMembership(db, openid, classId);
+  const classGroup = await loadClassGroup(db, classId);
+  const canReadMembers = !!classGroup && classGroup.status === 'active' && (await hasVerifiedMembership(db, openid, classId));
   if (!canReadMembers) {
     return fail('仅本班已认证成员可查看成员列表', 'FORBIDDEN', { classId });
   }

@@ -68,6 +68,7 @@
 
 - 班级标题由系统根据 `anchorType + anchorYear + classNumber` 生成
 - `status` 当前只区分 `pending_activation` 和 `active`
+- 只有 `active` 班级下的 `verified membership` 才算正式班级成员身份
 
 ### Membership
 
@@ -95,10 +96,18 @@
 - `id`
 - `classId`
 - `inviterId`
+- `inviteeUserId`
+- `inviteeLookupId`
 - `inviteeName`
+- `acceptedBy`
 - `inviteeNote`
 - `status`
 - `createdAt`
+
+说明：
+- 创始人邀请以 `inviteeUserId` 为唯一目标标识
+- `inviteeLookupId` 用于前端展示邀请时使用的用户ID
+- `inviteeName` 仅作系统识别补充，不再作为用户输入或主校验字段
 
 ### MessageBoardPost
 
@@ -163,6 +172,12 @@
 - `createdAt`
 
 ## 2. 关系说明
+
+成员身份判定规则：
+- 仅当 `ClassGroup.status === 'active'`
+- 且用户在该班存在 `Membership.verifiedStatus === 'verified'`
+- 才视为真正的班级成员，可进入班内页、成员列表、留言板、跨班能力等成员态功能
+
 
 - 一个 `SchoolTerm` 下有多个 `ClassGroup`
 - 一个 `ClassGroup` 下有多个 `Membership`

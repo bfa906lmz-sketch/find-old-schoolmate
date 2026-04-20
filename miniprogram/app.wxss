@@ -175,6 +175,14 @@ page {
   border: 1rpx solid var(--border);
   box-sizing: border-box;
   color: var(--text-primary);
+  line-height: 1.5;
+}
+
+.input {
+  min-height: 88rpx;
+  height: 88rpx;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .textarea {

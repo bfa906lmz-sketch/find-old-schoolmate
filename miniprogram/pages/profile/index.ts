@@ -117,6 +117,14 @@ Page({
     wx.navigateTo({ url: route });
   },
 
+  handleOpenHome() {
+    wx.switchTab({ url: ROUTES.home });
+  },
+
+  handleOpenNotifications() {
+    wx.switchTab({ url: ROUTES.notifications });
+  },
+
   handleCopyUserId() {
     if (!this.data.userId) {
       wx.showToast({ title: '当前暂无可复制的用户ID', icon: 'none' });

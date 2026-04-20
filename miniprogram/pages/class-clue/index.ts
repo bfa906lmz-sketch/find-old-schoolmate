@@ -24,14 +24,21 @@ Page({
 
   async onShow() {
     const state = appStore.getState();
-    const [classGroup, school, trail, members, identity, queue] = await Promise.all([
+    const [classGroup, school, trail, identity, queue] = await Promise.all([
       classService.getById(state.selectedClassId),
       schoolService.getById(state.selectedSchoolId),
       regionService.getRegionTrail(state.selectedRegionId),
-      userService.listClassMembers(state.selectedClassId),
       authService.getCurrentIdentity(),
       joinRequestService.listByClass(state.selectedClassId),
     ]);
+    let members: Array<{ user: { realName: string } }> = [];
+    if (identity.isClassMember) {
+      try {
+        members = await userService.listClassMembers(state.selectedClassId);
+      } catch (error) {
+        members = [];
+      }
+    }
     const myRequest = queue.items.find((item) => item.applicantId === state.currentUserId);
     const isClassMember = identity.isClassMember && classGroup.status === 'active';
     const hasPendingRequest = !!myRequest && ['pending', 'cooldown'].includes(myRequest.status);

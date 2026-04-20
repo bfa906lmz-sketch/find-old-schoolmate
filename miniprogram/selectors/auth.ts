@@ -51,17 +51,18 @@ export function selectCurrentIdentity(params: {
   const userId = user?.id || state.currentUserId;
   const classId = classGroup?.id || state.selectedClassId;
   const roles: UserRole[] = [];
+  const isActiveClass = classGroup?.status === 'active';
   const classMembership = memberships.find(
     (item) => item.classId === classId && item.userId === userId && item.verifiedStatus === 'verified',
   );
 
-  if (classMembership) {
+  if (isActiveClass && classMembership) {
     roles.push('member');
   }
-  if (classGroup?.founderIds.includes(userId)) {
+  if (isActiveClass && classGroup?.founderIds.includes(userId)) {
     roles.push('founder');
   }
-  if (classGroup?.reviewerIds.includes(userId)) {
+  if (isActiveClass && classGroup?.reviewerIds.includes(userId)) {
     roles.push('reviewer');
   }
   if (!roles.length && state.actingRole === 'applicant') {
@@ -72,14 +73,19 @@ export function selectCurrentIdentity(params: {
   }
 
   const actualRoles = uniqRoles(roles);
+  const hasVerifiedMembership = !!classMembership;
+  const isClassMember = isActiveClass && hasVerifiedMembership;
+
   return {
     userId,
     classId,
     actingRole: state.actingRole,
     actualRoles,
-    isClassMember: actualRoles.some((role) => ['member', 'founder', 'reviewer'].includes(role)),
-    isFounder: actualRoles.includes('founder'),
-    isReviewer: actualRoles.includes('reviewer'),
+    isClassMember,
+    isFounder: isActiveClass && actualRoles.includes('founder'),
+    isReviewer: isActiveClass && actualRoles.includes('reviewer'),
+    classIsActive: !!isActiveClass,
+    hasVerifiedMembership,
     canUseCrossClass: canUseCrossClass(state.actingRole, state.authSession),
     canReview: canReviewRequests({
       actingRole: state.actingRole,

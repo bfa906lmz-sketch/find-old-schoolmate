@@ -236,6 +236,16 @@ async function loadVerifiedMemberships(db, userId) {
   return result.data || [];
 }
 
+async function loadActiveClassIds(db, userId) {
+  const memberships = await loadVerifiedMemberships(db, userId);
+  if (!memberships.length) {
+    return [];
+  }
+  const classIds = uniq(memberships.map((item) => item.classId).filter(Boolean));
+  const classGroups = await Promise.all(classIds.map((classId) => loadClassGroup(db, classId)));
+  return classGroups.filter((item) => item && item.status === 'active').map((item) => item._id);
+}
+
 async function ensureUserDocByOpenId(db, openid) {
   if (!openid) {
     return undefined;
@@ -246,8 +256,7 @@ async function ensureUserDocByOpenId(db, openid) {
   try {
     const result = await db.collection(COLLECTIONS.users).doc(openid).get();
     const existing = result.data || {};
-    const memberships = await loadVerifiedMemberships(db, openid);
-    const classIds = uniq(memberships.map((item) => item.classId));
+    const classIds = await loadActiveClassIds(db, openid);
     const next = {
       openid,
       status: existing.status || 'active',
@@ -486,14 +495,15 @@ async function handleGetCurrentIdentity(event) {
   const classMembership = memberships.find((item) => item.classId === selectedClassId);
   const classGroup = await loadClassGroup(db, selectedClassId);
 
+  const isActiveClass = classGroup && classGroup.status === 'active';
   const actualRoles = [];
-  if (classMembership) {
+  if (isActiveClass && classMembership) {
     actualRoles.push('member');
   }
-  if (classGroup && Array.isArray(classGroup.founderIds) && classGroup.founderIds.includes(openid)) {
+  if (isActiveClass && classGroup && Array.isArray(classGroup.founderIds) && classGroup.founderIds.includes(openid)) {
     actualRoles.push('founder');
   }
-  if (classGroup && Array.isArray(classGroup.reviewerIds) && classGroup.reviewerIds.includes(openid)) {
+  if (isActiveClass && classGroup && Array.isArray(classGroup.reviewerIds) && classGroup.reviewerIds.includes(openid)) {
     actualRoles.push('reviewer');
   }
   if (!actualRoles.length && String(event.actingRole || '') === 'applicant') {
@@ -506,14 +516,19 @@ async function handleGetCurrentIdentity(event) {
   const uniqueRoles = uniq(actualRoles);
   const actingRole = normalizeActingRole(event.actingRole, uniqueRoles);
 
+  const hasVerifiedMembership = !!classMembership;
+  const isClassMember = !!isActiveClass && hasVerifiedMembership;
+
   return ok({
     userId: openid,
     classId: selectedClassId,
     actingRole,
     actualRoles: uniqueRoles,
-    isClassMember: uniqueRoles.some((role) => ['member', 'founder', 'reviewer'].includes(role)),
-    isFounder: uniqueRoles.includes('founder'),
-    isReviewer: uniqueRoles.includes('reviewer'),
+    isClassMember,
+    isFounder: !!isActiveClass && uniqueRoles.includes('founder'),
+    isReviewer: !!isActiveClass && uniqueRoles.includes('reviewer'),
+    classIsActive: !!isActiveClass,
+    hasVerifiedMembership,
     canUseCrossClass: canUseCrossClass(actingRole, session),
     canReview: canReview({
       actingRole,

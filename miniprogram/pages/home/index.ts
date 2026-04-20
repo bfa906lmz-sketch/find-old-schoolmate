@@ -100,6 +100,14 @@ Page({
     wx.navigateTo({ url: ROUTES.regionPicker });
   },
 
+  handleOpenNotifications() {
+    wx.switchTab({ url: ROUTES.notifications });
+  },
+
+  handleOpenProfile() {
+    wx.switchTab({ url: ROUTES.profile });
+  },
+
   handleOpenSchool(event: any) {
     const schoolId = String(event.currentTarget.dataset.schoolId || '');
     if (!schoolId) {

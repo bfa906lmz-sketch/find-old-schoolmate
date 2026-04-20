@@ -110,7 +110,6 @@ export interface FounderInvite {
   inviteeName: string;
   inviteeUserId?: string;
   inviteeLookupId?: string;
-  inviteePhoneMasked?: string;
   acceptedBy?: string;
   inviteeNote: string;
   status: InviteStatus;
@@ -198,6 +197,8 @@ export interface UserIdentity {
   isClassMember: boolean;
   isFounder: boolean;
   isReviewer: boolean;
+  classIsActive: boolean;
+  hasVerifiedMembership: boolean;
   canUseCrossClass: boolean;
   canReview: boolean;
   canManageGovernance: boolean;

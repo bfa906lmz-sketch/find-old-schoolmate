@@ -17,7 +17,7 @@
 ### 当前落地状态
 - 已有 `auth / user / school / classGroup / founderInvite / joinRequest` 云函数骨架
 - 本轮已优先打通：`school.create`、`classGroup.create`、`classGroup.activate`、`joinRequest.submit`、`joinRequest.review`
-- 第二创始人邀请链路已从“按名字 + 模拟确认”升级为“按测试手机号绑定真实用户 + 只有被邀请人本人确认”
+- 第二创始人邀请链路已从“按名字 + 模拟确认”升级为“按用户ID精确邀请 + 只有被邀请人本人确认”
 - 第二创始人确认后，班级激活已验证通过；审核权限（`canReview`）也已验证恢复正常
 - 备案相关任务后置：手机号绑定、图片上传、正式对外发布准备
 - 当前默认数据源应保持 `mock`，待云函数部署完成后再切换 `cloud`

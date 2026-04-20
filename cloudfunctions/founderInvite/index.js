@@ -81,7 +81,6 @@ function mapFounderInvite(doc) {
     inviteeName: doc.inviteeName || '',
     inviteeUserId: doc.inviteeUserId || '',
     inviteeLookupId: doc.inviteeLookupId || doc.inviteeUserId || '',
-    inviteePhoneMasked: doc.inviteePhoneMasked || '',
     inviteeNote: doc.inviteeNote || '',
     status: doc.status || 'pending',
     acceptedBy: doc.acceptedBy || '',
@@ -174,7 +173,8 @@ async function handleCreate(event) {
     return fail('该邀请对象已在待确认列表中', 'BAD_REQUEST', mapFounderInvite(duplicateResult.data[0]));
   }
 
-  const resolvedInviteeName = inviteeDoc.realName || inviteeUserId;
+  const resolvedInviteeName = String(inviteeDoc.realName || '').trim();
+  const inviteeDisplayId = inviteeUserId || inviteeDoc._id;
   const createdAt = nowIso();
   const addResult = await db.collection(COLLECTIONS.founderInvites).add({
     data: {
@@ -182,7 +182,7 @@ async function handleCreate(event) {
       inviterId,
       inviteeName: resolvedInviteeName,
       inviteeUserId: inviteeDoc._id,
-      inviteeLookupId: inviteeUserId,
+      inviteeLookupId: inviteeDisplayId,
       inviteeNote,
       status: 'pending',
       createdAt,
@@ -193,7 +193,7 @@ async function handleCreate(event) {
   await safeAdd(db, COLLECTIONS.notifications, {
     toUserId: inviterId,
     title: '已发送联合创始人邀请',
-    content: `${classDoc.displayName} 已向 ${resolvedInviteeName} 发起联合创始人邀请。`,
+    content: `${classDoc.displayName} 已向 ${inviteeDisplayId} 发起联合创始人邀请。`,
     category: 'activation',
     classId,
     action: 'open_class_pending',
@@ -215,7 +215,7 @@ async function handleCreate(event) {
     operatorId: inviterId,
     actionType: 'founder_invite_created',
     targetId: addResult._id,
-    detail: `向 ${resolvedInviteeName}（${inviteeUserId}）发送联合创始人邀请`,
+    detail: `向 ${inviteeDisplayId} 发送联合创始人邀请`,
     createdAt,
   });
 
@@ -226,7 +226,7 @@ async function handleCreate(event) {
       inviterId,
       inviteeName: resolvedInviteeName,
       inviteeUserId: inviteeDoc._id,
-      inviteeLookupId: inviteeUserId,
+      inviteeLookupId: inviteeDisplayId,
       inviteeNote,
       status: 'pending',
       createdAt,
@@ -321,7 +321,7 @@ async function handleAccept(event) {
     operatorId: acceptorId,
     actionType: 'founder_invite_accepted',
     targetId: inviteId,
-    detail: `联合创始人邀请已确认：${inviteDoc.inviteeName}，等待首创始人决定是否激活`,
+    detail: `联合创始人邀请已确认：${inviteDoc.inviteeLookupId || inviteDoc.inviteeUserId || inviteDoc.inviteeName || '未知用户'}，等待首创始人决定是否激活`,
     createdAt: updatedAt,
   });
 

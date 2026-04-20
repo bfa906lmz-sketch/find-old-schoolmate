@@ -149,6 +149,9 @@ async function handleList(event = {}) {
   if (!classGroup) {
     return fail('未找到班级', 'NOT_FOUND', { classId });
   }
+  if (classGroup.status !== 'active') {
+    return fail('班级未激活，当前不可查看留言板', 'FORBIDDEN', { classId });
+  }
 
   try {
     await requireVerifiedMembership(db, classId, openid);
@@ -185,6 +188,9 @@ async function handleCreate(event = {}) {
   const classGroup = await loadClassGroup(db, classId);
   if (!classGroup) {
     return fail('未找到班级', 'NOT_FOUND', { classId });
+  }
+  if (classGroup.status !== 'active') {
+    return fail('班级未激活，当前不可发布留言', 'FORBIDDEN', { classId });
   }
 
   let membership;
@@ -237,6 +243,14 @@ async function handleRemove(event = {}) {
     };
   } catch (error) {
     return fail('未找到留言', 'NOT_FOUND', { postId });
+  }
+
+  const classGroup = await loadClassGroup(db, postDoc.classId);
+  if (!classGroup || classGroup.status !== 'active') {
+    return fail('班级未激活，当前不可删除留言', 'FORBIDDEN', {
+      postId,
+      classId: postDoc.classId,
+    });
   }
 
   const membership = await loadMembership(db, postDoc.classId, openid);

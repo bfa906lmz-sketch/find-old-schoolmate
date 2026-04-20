@@ -225,6 +225,8 @@ export const founderInvites: FounderInvite[] = [
     classId: 'c-2001-pending',
     inviterId: 'u-me',
     inviteeName: '王琳',
+    inviteeUserId: 'u-wangxiao',
+    inviteeLookupId: 'u-wangxiao',
     inviteeNote: '记得一起参加合唱团，可作为第二创始人确认班级真实性。',
     status: 'pending',
     createdAt: '2026-03-20 09:30',

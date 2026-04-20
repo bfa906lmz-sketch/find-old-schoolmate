@@ -19,13 +19,17 @@ Page({
 
   async onShow() {
     const state = appStore.getState();
-    const [classGroup, queue, auditLogs, identity, members] = await Promise.all([
+    const [classGroup, queue, auditLogs, identity] = await Promise.all([
       classService.getById(state.selectedClassId),
       joinRequestService.listByClass(state.selectedClassId),
       governanceService.listAuditLogs(state.selectedClassId),
       authService.getCurrentIdentity(),
-      userService.listClassMembers(state.selectedClassId),
     ]);
+    if (!identity.isClassMember) {
+      wx.showToast({ title: identity.classIsActive ? '仅已认证成员可查看审核队列' : '班级尚未激活', icon: 'none' });
+      return;
+    }
+    const members = await userService.listClassMembers(state.selectedClassId);
     const reviewerRecords = await Promise.all(classGroup.reviewerIds.map((reviewerId) => userService.getById(reviewerId)));
     const reviewerRoster = reviewerRecords
       .filter((reviewer): reviewer is NonNullable<typeof reviewer> => !!reviewer)

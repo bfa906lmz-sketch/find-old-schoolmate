@@ -31,7 +31,7 @@ Page({
     const state = appStore.getState();
     const identity = await authService.getCurrentIdentity();
     if (!identity.isClassMember) {
-      wx.showToast({ title: '请先从公开线索页进入', icon: 'none' });
+      wx.showToast({ title: identity.classIsActive ? '请先完成成员认证' : '班级尚未激活，请先留在公开线索页', icon: 'none' });
       wx.redirectTo({ url: ROUTES.classClue });
       return;
     }

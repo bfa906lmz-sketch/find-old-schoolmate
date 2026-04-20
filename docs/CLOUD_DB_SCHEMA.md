@@ -36,7 +36,7 @@
 | `classGroups` | 班级主体信息与激活状态 | P0 |
 | `memberships` | 用户与班级关系、角色、认证状态 | P0 |
 | `joinRequests` | 入班申请与审核轨迹 | P0 |
-| `founderInvites` | 共同创始人邀请与接受状态 | P1 |
+| `founderInvites` | 共同创始人邀请与接受状态，按用户ID精确邀请并由被邀请人本人确认 | P1 |
 | `messageBoardPosts` | 班内留言与公告 | P1 |
 | `contactRequests` | 本班 / 跨班联系申请 | P1 |
 | `crossClassLeads` | 跨班可见的模糊线索卡片 | P1 |
@@ -281,14 +281,21 @@
   _id: string,
   classId: string,
   inviterId: string,
-  inviteeName: string,
+  inviteeUserId: string,
+  inviteeLookupId?: string,
+  inviteeName?: string,
   inviteeNote: string,
   status: 'pending' | 'accepted' | 'expired',
-  inviteeUserId?: string,
+  acceptedBy?: string,
   createdAt: string,
   updatedAt: string,
 }
 ```
+
+说明：
+- 邀请凭据以 `inviteeUserId` 为准，不再使用手机号或姓名作为邀请入口
+- `inviteeLookupId` 用于保留发起邀请时输入的用户ID展示值
+- `inviteeName` 仅作为系统识别到的附加信息，不参与邀请校验
 
 推荐索引：
 - `classId, status, createdAt`

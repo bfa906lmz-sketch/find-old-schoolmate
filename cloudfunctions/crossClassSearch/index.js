@@ -180,7 +180,16 @@ async function getVerifiedMembershipsByUser(db, userId) {
     })
     .limit(100)
     .get();
-  return result.data || [];
+  const memberships = result.data || [];
+  if (!memberships.length) {
+    return [];
+  }
+  const classIds = Array.from(new Set(memberships.map((item) => item.classId).filter(Boolean)));
+  const classGroups = await Promise.all(classIds.map((classId) => getClassGroupById(db, classId)));
+  const activeClassIdSet = new Set(
+    classGroups.filter((item) => item && item.status === 'active').map((item) => String(item._id)),
+  );
+  return memberships.filter((item) => activeClassIdSet.has(String(item.classId)));
 }
 
 async function getVerifiedMembersByClassIds(db, classIds) {

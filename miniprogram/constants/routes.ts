@@ -17,6 +17,7 @@ export const ROUTES = {
   crossClassSearch: '/pages/cross-class-search/index',
   reachableAlumni: '/pages/reachable-alumni/index',
   notifications: '/pages/notifications/index',
+  notificationDetail: '/pages/notification-detail/index',
   profile: '/pages/profile/index',
   permissionSettings: '/pages/permission-settings/index',
   feedback: '/pages/feedback/index',

@@ -1,0 +1,8 @@
+.detail-content {
+  line-height: 1.8;
+  font-size: 30rpx;
+}
+
+.action-meta {
+  margin-top: 16rpx;
+}

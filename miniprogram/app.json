@@ -18,6 +18,7 @@
     "pages/cross-class-search/index",
     "pages/reachable-alumni/index",
     "pages/notifications/index",
+    "pages/notification-detail/index",
     "pages/profile/index",
     "pages/permission-settings/index",
     "pages/feedback/index"

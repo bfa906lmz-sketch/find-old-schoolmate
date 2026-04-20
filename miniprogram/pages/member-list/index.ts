@@ -14,7 +14,7 @@ Page({
     const state = appStore.getState();
     const identity = await authService.getCurrentIdentity();
     if (!identity.isClassMember) {
-      wx.showToast({ title: '仅已认证成员可查看', icon: 'none' });
+      wx.showToast({ title: identity.classIsActive ? '仅已认证成员可查看' : '班级尚未激活，当前不可查看成员列表', icon: 'none' });
       wx.redirectTo({ url: ROUTES.classClue });
       return;
     }

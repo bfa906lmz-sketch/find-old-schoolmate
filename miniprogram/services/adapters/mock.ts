@@ -189,13 +189,26 @@ function pushNotification(item: Omit<NotificationItem, 'id' | 'createdAt'>) {
   });
 }
 
+function getActiveVerifiedMembershipsByUser(userId: string): Membership[] {
+  return memberships.filter((item) => {
+    if (item.userId !== userId || item.verifiedStatus !== 'verified') {
+      return false;
+    }
+    const classGroup = getClassGroupById(item.classId);
+    return !!classGroup && classGroup.status === 'active';
+  });
+}
+
 function syncCrossClassLeadForUser(user: User) {
-  const classId = user.classIds[0];
-  const classGroup = classGroups.find((item) => item.id === classId);
+  const classGroup = getUserPrimaryClass(user);
+  const leadIndex = crossClassLeads.findIndex((item) => item.targetUserId === user.id);
   if (!classGroup) {
+    if (leadIndex >= 0) {
+      crossClassLeads.splice(leadIndex, 1);
+    }
     return;
   }
-  const lead = crossClassLeads.find((item) => item.targetUserId === user.id);
+  const lead = leadIndex >= 0 ? crossClassLeads[leadIndex] : undefined;
   const acceptsCrossClass = user.privacy.showContact && user.privacy.crossClassScope !== 'closed';
   const nextTags = getCrossClassLeadTags({ user, classGroup });
   if (lead) {
@@ -277,10 +290,11 @@ function getClassGroupById(classId?: string): ClassGroup | undefined {
 }
 
 function getUserPrimaryClass(user?: User): ClassGroup | undefined {
-  if (!user?.classIds.length) {
+  if (!user) {
     return undefined;
   }
-  return user.classIds.map((classId) => getClassGroupById(classId)).find((item): item is ClassGroup => !!item);
+  const activeMembership = getActiveVerifiedMembershipsByUser(user.id)[0];
+  return activeMembership ? getClassGroupById(activeMembership.classId) : undefined;
 }
 
 function parseTime(value: string): number {
@@ -472,16 +486,28 @@ export const mockAdapter: ServiceAdapter = {
       return asyncResult(() => ok(users));
     },
     listClassMembers(classId) {
-      return asyncResult(() =>
-        ok(
+      return asyncResult(() => {
+        const state = appStore.getState();
+        const currentUser = ensureCurrentUser();
+        const classGroup = getClassGroupById(classId);
+        const identity = selectCurrentIdentity({
+          state,
+          user: currentUser,
+          classGroup,
+          memberships,
+        });
+        if (!identity.isClassMember) {
+          return fail('仅本班已认证成员可查看成员列表', 'FORBIDDEN', []);
+        }
+        return ok(
           memberships
             .filter((membership) => membership.classId === classId && membership.verifiedStatus === 'verified')
             .map((membership) => ({
               membership,
               user: users.find((user) => user.id === membership.userId) as User,
             })),
-        ),
-      );
+        );
+      });
     },
   },
   school: {
@@ -697,7 +723,7 @@ export const mockAdapter: ServiceAdapter = {
         founderInvites.unshift(item);
         pushNotification({
           title: '已发送联合创始人邀请',
-          content: `${classGroup.displayName} 已向 ${item.inviteeName} 发起联合创始人邀请。`,
+          content: `${classGroup.displayName} 已向 ${item.inviteeLookupId || item.inviteeUserId} 发起联合创始人邀请。`,
           category: 'activation',
           classId: payload.classId,
           action: 'open_class_pending',
@@ -1029,7 +1055,17 @@ export const mockAdapter: ServiceAdapter = {
       });
     },
     listReachable() {
-      return asyncResult(() => ok(crossClassLeads.filter((item) => item.acceptsCrossClass)));
+      return asyncResult(() =>
+        ok(
+          crossClassLeads.filter((item) => {
+            if (!item.acceptsCrossClass) {
+              return false;
+            }
+            const targetUser = users.find((user) => user.id === item.targetUserId);
+            return !!getUserPrimaryClass(targetUser);
+          }),
+        ),
+      );
     },
   },
   contact: {

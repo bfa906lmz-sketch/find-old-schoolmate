@@ -1,6 +1,6 @@
 import { ROUTES } from '../../constants/routes';
 import { appStore } from '../../stores/app-store';
-import { classService, joinRequestService, userService } from '../../services/index';
+import { authService, classService, joinRequestService, userService } from '../../services/index';
 
 const blockingStatuses = ['pending', 'approved', 'cooldown'];
 
@@ -20,13 +20,14 @@ Page({
 
   async onShow() {
     const state = appStore.getState();
-    const [classGroup, user, queue] = await Promise.all([
+    const [classGroup, user, queue, identity] = await Promise.all([
       classService.getById(state.selectedClassId),
       userService.getCurrentUser(),
       joinRequestService.listByClass(state.selectedClassId),
+      authService.getCurrentIdentity(),
     ]);
     const existingRequest = queue.items.find((item) => item.applicantId === state.currentUserId);
-    const isClassMember = user.classIds.includes(state.selectedClassId);
+    const isClassMember = identity.isClassMember;
     const classPending = classGroup.status !== 'active';
     const hasBlockingRequest = !!existingRequest && blockingStatuses.includes(existingRequest.status);
     const canSubmit = !isClassMember && !classPending && !hasBlockingRequest;

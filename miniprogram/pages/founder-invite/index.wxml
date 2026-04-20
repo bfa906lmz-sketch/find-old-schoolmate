@@ -41,8 +41,9 @@
   <view class="section">
     <view class="section-title">邀请记录</view>
     <view wx:if="{{invites.length}}" class="stack gap-12">
-      <info-card wx:for="{{invites}}" wx:key="id" title="{{item.inviteeName || item.inviteeUserId || '未识别用户'}}" subtitle="{{item.inviteeNote}}" extra="{{item.status === 'accepted' ? '已同意' : '待同意'}}">
-        <view wx:if="{{item.inviteeLookupId}}" class="tiny">用户ID：{{item.inviteeLookupId}}</view>
+      <info-card wx:for="{{invites}}" wx:key="id" title="{{item.inviteeLookupId || item.inviteeUserId || item.inviteeName || '未识别用户'}}" subtitle="{{item.inviteeNote}}" extra="{{item.status === 'accepted' ? '已同意' : '待同意'}}">
+        <view wx:if="{{item.inviteeLookupId || item.inviteeUserId}}" class="tiny">用户ID：{{item.inviteeLookupId || item.inviteeUserId}}</view>
+        <view wx:if="{{item.inviteeName}}" class="tiny muted">系统识别姓名：{{item.inviteeName}}</view>
         <view class="row gap-12 wrap">
           <view wx:if="{{item.isPendingForMe}}" class="button-primary mini-button" data-invite-id="{{item.id}}" bindtap="handleAccept">同意成为联合创始人</view>
           <view wx:elif="{{item.status === 'pending'}}" class="tiny muted">待对方从通知中确认同意</view>

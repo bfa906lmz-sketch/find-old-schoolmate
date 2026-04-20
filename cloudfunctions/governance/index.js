@@ -129,7 +129,8 @@ async function resolveFeedbackClassId(db, targetId, feedbackType, operatorId) {
   }
 
   const classResult = await db.collection(COLLECTIONS.classGroups).where({ _id: db.command.in(classIds) }).limit(100).get();
-  const matched = (classResult.data || []).find((item) => item.schoolId === targetId) || classResult.data?.[0];
+  const activeClasses = (classResult.data || []).filter((item) => item.status === 'active');
+  const matched = activeClasses.find((item) => item.schoolId === targetId) || activeClasses[0];
   return matched ? String(matched._id || '') : '';
 }
 

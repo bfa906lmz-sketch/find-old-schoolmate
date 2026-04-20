@@ -1,0 +1,15 @@
+<view class="page" wx:if="{{item}}">
+  <view class="page-header">
+    <view class="page-title">{{item.title}}</view>
+    <view class="page-desc">{{item.createdAt}} · {{item.read ? '已读' : '未读'}}</view>
+  </view>
+
+  <info-card title="通知内容">
+    <view class="detail-content">{{item.content}}</view>
+    <view wx:if="{{item.classId}}" class="tiny muted action-meta">关联班级：{{item.classId}}</view>
+  </info-card>
+
+  <info-card wx:if="{{actionLabel}}" title="后续操作">
+    <view class="button-primary button-block" bindtap="handleJump">{{actionLabel}}</view>
+  </info-card>
+</view>
